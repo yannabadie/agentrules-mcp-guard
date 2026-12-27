@@ -1,0 +1,137 @@
+{
+  "name": "agentrules-mcp-guard",
+  "displayName": "AgentRules & MCP Guard",
+  "description": "Real-time security linter & quick-fixes for MCP configs (mcp.json) and AI agent rules (AGENTS.md, CLAUDE.md, .cursorrules, .mdc): detects hidden Unicode prompt-injection, plaintext secrets, unpinned npx supply-chain risks, and rule drift.",
+  "version": "1.0.0",
+  "publisher": "yannabadie",
+  "license": "MIT",
+  "author": {
+    "name": "Yann Abadie",
+    "url": "https://github.com/yannabadie"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yannabadie/agentrules-mcp-guard.git"
+  },
+  "homepage": "https://github.com/yannabadie/agentrules-mcp-guard#readme",
+  "bugs": {
+    "url": "https://github.com/yannabadie/agentrules-mcp-guard/issues"
+  },
+  "icon": "media/icon.png",
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=18.0.0"
+  },
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "cursorrules",
+    "agents.md",
+    "claude.md",
+    "prompt-injection",
+    "trojan-source",
+    "security",
+    "linter",
+    "sarif",
+    "ai-agents",
+    "windsurf",
+    "cursor"
+  ],
+  "bin": {
+    "agentrules-mcp-guard": "./bin/agentrules-guard.mjs"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "agentrulesGuard.auditWorkspace",
+        "title": "Audit Workspace",
+        "category": "AgentRules & MCP Guard"
+      },
+      {
+        "command": "agentrulesGuard.activateLicense",
+        "title": "Activate Pro / Team License Key",
+        "category": "AgentRules & MCP Guard"
+      },
+      {
+        "command": "agentrulesGuard.licenseStatus",
+        "title": "License Status & Upgrade (Pro / Team)",
+        "category": "AgentRules & MCP Guard"
+      },
+      {
+        "command": "agentrulesGuard.exportSarif",
+        "title": "Export SARIF 2.1.0 Report (Pro)",
+        "category": "AgentRules & MCP Guard"
+      },
+      {
+        "command": "agentrulesGuard.generateLockfile",
+        "title": "Generate Pinned MCP Lockfile (Pro)",
+        "category": "AgentRules & MCP Guard"
+      },
+      {
+        "command": "agentrulesGuard.generatePreCommit",
+        "title": "Generate Pre-Commit Hook (Pro)",
+        "category": "AgentRules & MCP Guard"
+      },
+      {
+        "command": "agentrulesGuard.exportReport",
+        "title": "Export Full HTML/Markdown Audit Report (Pro)",
+        "category": "AgentRules & MCP Guard"
+      }
+    ],
+    "configuration": {
+      "title": "AgentRules & MCP Guard",
+      "properties": {
+        "agentrulesGuard.tokenWarnThreshold": {
+          "type": "number",
+          "default": 4000,
+          "description": "Estimated token count warning threshold for a single AI agent rules file."
+        },
+        "agentrulesGuard.tokenErrorThreshold": {
+          "type": "number",
+          "default": 10000,
+          "description": "Estimated token count error threshold for a single AI agent rules file."
+        },
+        "agentrulesGuard.allowedMcpServers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Optional allowlist of approved MCP server names (Team policy enforcement)."
+        },
+        "agentrulesGuard.checkoutProUrl": {
+          "type": "string",
+          "default": "https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses",
+          "description": "Stripe Checkout URL for Pro (29 EUR / 1-year single-seat license)."
+        },
+        "agentrulesGuard.checkoutTeamUrl": {
+          "type": "string",
+          "default": "https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses",
+          "description": "Stripe Checkout URL for Team (99 EUR / 1-year up to 10 seats)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "package": "npm run build && npx @vscode/vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.2",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.2"
+  }
+}

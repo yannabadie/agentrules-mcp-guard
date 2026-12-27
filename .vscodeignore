@@ -1,0 +1,12 @@
+.vscode/**
+.vscode-test/**
+src/**
+test/**
+scripts/**
+worker/**
+node_modules/**
+tsconfig.json
+LAUNCH_KIT.md
+*.vsix
+*.map
+.DS_Store
