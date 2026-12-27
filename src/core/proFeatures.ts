@@ -1,6 +1,7 @@
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { CLI_PACKAGE_URL, VERSION } from './product';
 import { RULE_CATALOG } from './rules';
 import { Finding, WorkspaceAuditResult } from './types';
 
@@ -18,7 +19,7 @@ function relPath(rootDir: string, filePath: string): string {
 /**
  * Pro/Team Feature: Generate a GitHub Code Scanning compliant SARIF 2.1.0 report.
  */
-export function generateSarifReport(audit: WorkspaceAuditResult, toolVersion = '1.0.0'): string {
+export function generateSarifReport(audit: WorkspaceAuditResult, toolVersion = VERSION): string {
   const allFindings = [...audit.files.flatMap((f) => f.findings), ...audit.workspaceFindings];
   const usedRuleIds = [...new Set(allFindings.map((f) => f.ruleId))].sort();
 
@@ -163,7 +164,12 @@ export function generatePreCommitHook(failOn: 'error' | 'warning' = 'error'): st
     'fi',
     '',
     'echo "[AgentRules & MCP Guard] Auditing staged agent rule & MCP files..."',
-    `npx --yes agentrules-mcp-guard --fail-on ${failOn} .`,
+    '# Uses the installed CLI if there is one, otherwise the exact release that generated this hook.',
+    'if command -v agentrules-mcp-guard >/dev/null 2>&1; then',
+    `  agentrules-mcp-guard --fail-on ${failOn} .`,
+    'else',
+    `  npx --yes --allow-remote=root "${CLI_PACKAGE_URL}" --fail-on ${failOn} .`,
+    'fi',
     '',
   ].join('\n');
 }

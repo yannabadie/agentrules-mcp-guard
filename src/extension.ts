@@ -3,6 +3,8 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
   AuditOptions,
+  CHECKOUT_PRO_URL,
+  CHECKOUT_TEAM_URL,
   Finding,
   auditDocument,
   auditWorkspace,
@@ -122,8 +124,8 @@ export function activate(context: vscode.ExtensionContext): void {
     }
 
     const cfg = vscode.workspace.getConfiguration('agentrulesGuard');
-    const proUrl = cfg.get<string>('checkoutProUrl', 'https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses');
-    const teamUrl = cfg.get<string>('checkoutTeamUrl', 'https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses');
+    const proUrl = cfg.get<string>('checkoutProUrl', CHECKOUT_PRO_URL);
+    const teamUrl = cfg.get<string>('checkoutTeamUrl', CHECKOUT_TEAM_URL);
 
     const pick = await vscode.window.showInformationMessage(
       `${featureName} requires an AgentRules & MCP Guard Pro (29 EUR / 1 yr) or Team (99 EUR / 10 seats) offline Ed25519 license. ${check.reason ?? ''}`,

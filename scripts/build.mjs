@@ -1,4 +1,8 @@
+import * as fs from 'node:fs';
 import * as esbuild from 'esbuild';
+
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const define = { __AGMG_VERSION__: JSON.stringify(version) };
 
 async function build() {
   // 1. VS Code / Open VSX extension bundle
@@ -12,6 +16,7 @@ async function build() {
     target: 'node18',
     sourcemap: false,
     minify: true,
+    define,
   });
 
   // 2. Shared core bundle for zero-dependency CLI & unit tests
@@ -24,6 +29,7 @@ async function build() {
     target: 'node18',
     sourcemap: false,
     minify: false,
+    define,
   });
 
   console.log('Built dist/extension.js and dist/core.cjs');

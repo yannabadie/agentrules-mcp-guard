@@ -4,6 +4,10 @@ src/**
 test/**
 scripts/**
 worker/**
+.github/**
+.gitignore
+.npmignore
+*.tgz
 node_modules/**
 tsconfig.json
 LAUNCH_KIT.md

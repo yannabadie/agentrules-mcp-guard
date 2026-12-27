@@ -1,0 +1,5 @@
+# Contents of the command-line package attached to each GitHub release (`npm pack`).
+/*
+!/bin
+!/dist
+/dist/extension.js

@@ -9,7 +9,7 @@ export const LICENSE_PREFIX = 'AGMG1';
  */
 export const DEFAULT_PUBLIC_KEY_PEM = [
   '-----BEGIN PUBLIC KEY-----',
-  'MCowBQYDK2VwAyEAlsxTS2+isf3HQQiu/n2rs0NjpkDmoKk9LIbZAMKbZSM=',
+  'MCowBQYDK2VwAyEAZG5fRXB7P22ir0U+xlfuC5tXSrV6tI3EiJAmmg8NfEI=',
   '-----END PUBLIC KEY-----',
 ].join('\n');
 

@@ -2,7 +2,7 @@
   "name": "agentrules-mcp-guard",
   "displayName": "AgentRules & MCP Guard",
   "description": "Real-time security linter & quick-fixes for MCP configs (mcp.json) and AI agent rules (AGENTS.md, CLAUDE.md, .cursorrules, .mdc): detects hidden Unicode prompt-injection, plaintext secrets, unpinned npx supply-chain risks, and rule drift.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "yannabadie",
   "license": "MIT",
   "author": {
@@ -110,13 +110,15 @@
         },
         "agentrulesGuard.checkoutProUrl": {
           "type": "string",
-          "default": "https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses",
-          "description": "Stripe Checkout URL for Pro (29 EUR / 1-year single-seat license)."
+          "scope": "application",
+          "default": "https://buy.stripe.com/4gMeVc7VqdCz8Hp7zj2cg0h",
+          "description": "Stripe payment link for Pro (29 EUR, 1 person, 1 year). Only your user settings can change it, never a project."
         },
         "agentrulesGuard.checkoutTeamUrl": {
           "type": "string",
-          "default": "https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses",
-          "description": "Stripe Checkout URL for Team (99 EUR / 1-year up to 10 seats)."
+          "scope": "application",
+          "default": "https://buy.stripe.com/00weVc8Zubur6zh9Hr2cg0i",
+          "description": "Stripe payment link for Team (99 EUR, up to 10 people, 1 year). Only your user settings can change it, never a project."
         }
       }
     }

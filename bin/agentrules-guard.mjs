@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const core = require('../dist/core.cjs');
 
 function printHelp() {
-  console.log(`AgentRules & MCP Guard CLI v1.0.0
+  console.log(`AgentRules & MCP Guard CLI v${core.VERSION}
 
 Usage:
   agentrules-mcp-guard [path] [options]
@@ -63,7 +63,9 @@ function main() {
     if (!check.valid) {
       console.error(
         `[AgentRules & MCP Guard] Pro/Team license required for this action (${check.reason}).\n` +
-          'Pass --license <key> or set AGENTRULES_LICENSE_KEY. See https://github.com/yannabadie/agentrules-mcp-guard#pro-and-team-licenses'
+          'Pass --license <key> or set AGENTRULES_LICENSE_KEY. The key is shown right after payment:\n' +
+          `  Pro  (29 EUR, 1 person, 1 year):        ${core.CHECKOUT_PRO_URL}\n` +
+          `  Team (99 EUR, up to 10 people, 1 year): ${core.CHECKOUT_TEAM_URL}`
       );
       process.exit(2);
     }

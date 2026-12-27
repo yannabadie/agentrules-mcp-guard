@@ -44,38 +44,75 @@ AI coding agents read repository rule files and launch MCP servers automatically
 
 ## Install
 
-### IDE Extension (VS Code, Cursor, Windsurf, VSCodium, Antigravity)
-- **Open VSX Registry**: search `AgentRules & MCP Guard` (`yannabadie.agentrules-mcp-guard`)
-- **GitHub Releases**: download `agentrules-mcp-guard-1.0.0.vsix` from [Releases](https://github.com/yannabadie/agentrules-mcp-guard/releases) and run:
-  ```bash
-  code --install-extension agentrules-mcp-guard-1.0.0.vsix
-  # or in Cursor / Windsurf:
-  cursor --install-extension agentrules-mcp-guard-1.0.0.vsix
-  ```
+### Editor Extension (VS Code, Cursor, Windsurf, VSCodium, Antigravity)
+
+Download `agentrules-mcp-guard-1.0.1.vsix` from the [latest release](https://github.com/yannabadie/agentrules-mcp-guard/releases/latest), then:
+
+```bash
+code --install-extension agentrules-mcp-guard-1.0.1.vsix
+# or in Cursor / Windsurf:
+cursor --install-extension agentrules-mcp-guard-1.0.1.vsix
+```
+
+The extension is not listed on Open VSX or the VS Code Marketplace yet.
 
 ### CLI Usage
+
+Needs Node.js 18 or later.
+
 ```bash
-node bin/agentrules-guard.mjs .
-node bin/agentrules-guard.mjs --format json --fail-on error .
+npm install --global --allow-remote=root https://github.com/yannabadie/agentrules-mcp-guard/releases/download/v1.0.1/agentrules-mcp-guard-1.0.1.tgz
+
+agentrules-mcp-guard .                                  # free: text output
+agentrules-mcp-guard --format json --fail-on error .    # free: JSON output
+
+export AGENTRULES_LICENSE_KEY="AGMG1...."               # Pro / Team
+agentrules-mcp-guard --format sarif --out agentrules.sarif .
+agentrules-mcp-guard --lockfile mcp-guard.lock.json .
+agentrules-mcp-guard --init-hook .git/hooks/pre-commit .
+```
+
+In GitHub Actions, with the key stored as a repository secret:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+  - run: npx --yes --allow-remote=root https://github.com/yannabadie/agentrules-mcp-guard/releases/download/v1.0.1/agentrules-mcp-guard-1.0.1.tgz --format sarif --out agentrules.sarif --fail-on none .
+    env:
+      AGENTRULES_LICENSE_KEY: ${{ secrets.AGENTRULES_LICENSE_KEY }}
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: agentrules.sarif
 ```
 
 ---
 
 ## Pro and Team Licenses
 
-The real-time IDE linter, all 18 rules, 1-click Quick-Fixes, status-bar token meter, and CLI `text`/`json` scanning are **free forever**.
+The editor linter, all 18 rules, the quick-fixes, the status-bar token meter, the `allowedMcpServers` allowlist and the CLI `text` / `json` output are **free forever**.
 
-**Pro (`29 €` one-time, 1-year single-seat license)** and **Team (`99 €` one-time, 1-year up to 10 seats)** unlock CI/CD & governance tooling via an **offline Ed25519 signed license key** (`AGMG1.<payload>.<signature>`) — no phone-home, no cloud account:
+A license adds the outputs you need for CI and audits, in the editor and in the CLI:
 
-- **SARIF 2.1.0 export** (`--format sarif` / `Export SARIF 2.1.0 Report`) for GitHub Code Scanning & CI pipelines
-- **Pinned MCP Lockfile generator** (`--lockfile` / `Generate Pinned MCP Lockfile`) with deterministic SHA-256 config digests
-- **Pre-commit hook generator** (`--init-hook` / `Generate Pre-Commit Hook`)
-- **Self-contained HTML & Markdown audit reports** (`--format html` / `--format markdown`)
-- **Team MCP allowlist enforcement & policy packs** (`agentrulesGuard.allowedMcpServers`)
+- **SARIF 2.1.0 export** (`--format sarif` / `Export SARIF 2.1.0 Report`) for GitHub Code Scanning and CI pipelines
+- **Pinned MCP lockfile** (`--lockfile` / `Generate Pinned MCP Lockfile`) with a SHA-256 digest of each server's configuration
+- **Pre-commit hook** (`--init-hook` / `Generate Pre-Commit Hook`)
+- **Self-contained HTML and Markdown audit reports** (`--format html` / `--format markdown`)
 
-Activate inside your IDE via Command Palette: **`AgentRules & MCP Guard: Activate Pro / Team License Key`**, or in CI via `AGENTRULES_LICENSE_KEY`.
+| | Pro | Team |
+|---|---|---|
+| For | 1 person | up to 10 people |
+| Price | 29 €, paid once | 99 €, paid once |
+| Duration | 1 year, no automatic renewal | 1 year, no automatic renewal |
+| | **[Buy Pro on Stripe](https://buy.stripe.com/4gMeVc7VqdCz8Hp7zj2cg0h)** | **[Buy Team on Stripe](https://buy.stripe.com/00weVc8Zubur6zh9Hr2cg0i)** |
 
-Stripe checkout links can be configured via `agentrulesGuard.checkoutProUrl` and `agentrulesGuard.checkoutTeamUrl` (direct Stripe Checkout links for `29 €` Pro and `99 €` Team will be linked here upon activation).
+1. Pay on Stripe, which issues your invoice (TVA non applicable, art. 293 B du CGI).
+2. Your license key appears on the next page. Save that page: its address is your way back to the key.
+3. In the editor, run **`AgentRules & MCP Guard: Activate Pro / Team License Key`**. In CI, set `AGENTRULES_LICENSE_KEY`.
+
+The key (`AGMG1.<payload>.<signature>`) is an Ed25519 signature checked on your machine: no phone-home, no account. It works with version 1.0.1 and later.
 
 ---
 

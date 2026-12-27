@@ -1,0 +1,18 @@
+name = "agentrules-license"
+main = "src/index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false # older versions of the Worker must not stay reachable
+
+# The only two sales that issue a license. Every other product of the Stripe account is ignored.
+[vars]
+PRO_PAYMENT_LINK_ID = "plink_1UrOzfA9dcNLj8WZpzsviMPY"
+TEAM_PAYMENT_LINK_ID = "plink_1UrOznA9dcNLj8WZqYmMy35c"
+
+[observability.logs]
+enabled = true
+invocation_logs = false # request addresses contain the buyers' private claim links
+
+[[kv_namespaces]]
+binding = "LICENSES"
+id = "89aadff4e4e547249a8c95dee44f41de"
