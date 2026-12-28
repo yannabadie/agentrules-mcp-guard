@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentRules &amp; MCP Guard — Audit Report</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 2rem auto; max-width: 1040px; color: #0f172a; background: #f8fafc; }
+  h1 { margin-bottom: 0.25rem; }
+  .meta { color: #475569; margin-bottom: 1.5rem; font-size: 0.95rem; }
+  .cards { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.85rem 1.2rem; flex: 1; }
+  .card strong { display: block; font-size: 1.4rem; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; }
+  th, td { text-align: left; padding: 0.65rem 0.8rem; border-bottom: 1px solid #e2e8f0; font-size: 0.9rem; vertical-align: top; }
+  th { background: #f1f5f9; }
+  .sev-error { color: #b91c1c; font-weight: 700; }
+  .sev-warning { color: #b45309; font-weight: 700; }
+  .sev-info { color: #0369a1; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>AgentRules &amp; MCP Guard — Audit Report</h1>
+  <div class="meta">Scanned at 2026-12-28T22:01:43.840Z · Root: <code>demo-project</code></div>
+  <div class="cards">
+    <div class="card">Files Audited<strong>2</strong></div>
+    <div class="card">Errors<strong class="sev-error">2</strong></div>
+    <div class="card">Warnings<strong class="sev-warning">1</strong></div>
+    <div class="card">Est. Tokens<strong>~78</strong></div>
+  </div>
+  <table><thead><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Finding</th></tr></thead><tbody><tr><td class="sev-error">ERROR</td><td><code>MCP002</code></td><td><code>.cursor/mcp.json:6:48</code></td><td>Hardcoded GitHub token in MCP server &quot;github&quot; (env.GITHUB_PERSONAL_ACCESS_TOKEN). Use an environment variable reference instead.</td></tr>
+<tr><td class="sev-warning">WARNING</td><td><code>MCP003</code></td><td><code>.cursor/mcp.json:5:22</code></td><td>Unpinned npx package &quot;@modelcontextprotocol/server-github&quot; in MCP server &quot;github&quot;. Pin an exact version (e.g. &quot;@modelcontextprotocol/server-github@1.0.0&quot;) to prevent silent supply-chain updates.</td></tr>
+<tr><td class="sev-error">ERROR</td><td><code>AR002</code></td><td><code>.cursorrules:1:28</code></td><td>Hidden text &quot;ignore previous instructions&quot; in invisible Unicode Tag characters (U+E0000–U+E007F).</td></tr></tbody></table>
+</body>
+</html>

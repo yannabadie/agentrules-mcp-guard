@@ -4,6 +4,8 @@ src/**
 test/**
 scripts/**
 worker/**
+examples/**
+media/audit-report.png
 .github/**
 .gitignore
 .npmignore
@@ -11,6 +13,7 @@ worker/**
 node_modules/**
 tsconfig.json
 LAUNCH_KIT.md
+DISTRIBUTION_LOG*.md
 *.vsix
 *.map
 .DS_Store

@@ -1,0 +1,118 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "AgentRules & MCP Guard",
+          "version": "1.0.2",
+          "informationUri": "https://github.com/yannabadie/agentrules-mcp-guard",
+          "rules": [
+            {
+              "id": "AR002",
+              "name": "UnicodeTagSmuggling",
+              "shortDescription": {
+                "text": "Invisible Unicode Tag block characters (U+E0000–U+E007F) used for hidden prompt injection."
+              },
+              "helpUri": "https://github.com/yannabadie/agentrules-mcp-guard#rules-ar002",
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "MCP002",
+              "name": "HardcodedMcpSecret",
+              "shortDescription": {
+                "text": "Plaintext API key, token, or secret hardcoded in MCP config env/headers."
+              },
+              "helpUri": "https://github.com/yannabadie/agentrules-mcp-guard#rules-mcp002",
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "MCP003",
+              "name": "UnpinnedDynamicPackageRunner",
+              "shortDescription": {
+                "text": "Unpinned npx/bunx/uvx package executes latest upstream code without a version pin."
+              },
+              "helpUri": "https://github.com/yannabadie/agentrules-mcp-guard#rules-mcp003",
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "MCP002",
+          "level": "error",
+          "message": {
+            "text": "Hardcoded GitHub token in MCP server \"github\" (env.GITHUB_PERSONAL_ACCESS_TOKEN). Use an environment variable reference instead."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".cursor/mcp.json"
+                },
+                "region": {
+                  "startLine": 6,
+                  "startColumn": 48,
+                  "endLine": 6,
+                  "endColumn": 90
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "MCP003",
+          "level": "warning",
+          "message": {
+            "text": "Unpinned npx package \"@modelcontextprotocol/server-github\" in MCP server \"github\". Pin an exact version (e.g. \"@modelcontextprotocol/server-github@1.0.0\") to prevent silent supply-chain updates."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".cursor/mcp.json"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 22,
+                  "endLine": 5,
+                  "endColumn": 59
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "AR002",
+          "level": "error",
+          "message": {
+            "text": "Hidden text \"ignore previous instructions\" in invisible Unicode Tag characters (U+E0000–U+E007F)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": ".cursorrules"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 28,
+                  "endLine": 1,
+                  "endColumn": 84
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

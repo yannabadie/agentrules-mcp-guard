@@ -145,7 +145,7 @@ export const RULE_CATALOG: Record<string, RuleDescriptor> = {
     name: 'BrokenOrDuplicateMcpServer',
     defaultSeverity: 'warning',
     category: 'schema',
-    shortDescription: 'MCP server definition is duplicated, missing command/url, or violates policy allowlist.',
+    shortDescription: 'MCP server definition is duplicated, missing command/url, or not in the allowed list.',
     helpUri: `${DOCS_BASE}-mcp008`,
   },
   MCP009: {
@@ -208,6 +208,22 @@ const HIGH_RISK_APPROVE_TOOLS = new Set([
   'delete_file',
   'eval',
 ]);
+
+/** The files classifyFile() recognizes, in the words shown to people. */
+export const GUARDED_FILES = [
+  'AGENTS.md',
+  'CLAUDE.md',
+  'GEMINI.md',
+  '.cursorrules',
+  '.cursor/rules/*.mdc',
+  '.windsurfrules',
+  '.clinerules',
+  'copilot-instructions.md',
+  'mcp.json',
+  '.mcp.json',
+  'mcp_config.json',
+  'claude_desktop_config.json',
+];
 
 export function classifyFile(filePath: string): FileKind {
   const normalized = filePath.replace(/\\/g, '/');
@@ -320,12 +336,11 @@ function auditUnicodeAndHiddenText(filePath: string, content: string, lines: str
     TAG_BLOCK_REGEX.lastIndex = 0;
     while ((m = TAG_BLOCK_REGEX.exec(line)) !== null) {
       const decoded = decodeTagBlock(m[0]);
-      const preview = decoded ? ` — decoded hidden text: "${decoded.slice(0, 60)}"` : '';
       addFinding(findings, {
         ruleId: 'AR002',
         severity: 'error',
         category: 'unicode-injection',
-        message: `Invisible Unicode Tag block sequence (U+E0000–U+E007F) detected${preview}.`,
+        message: `${decoded ? `Hidden text "${decoded.slice(0, 60)}" in invisible` : 'Invisible'} Unicode Tag characters (U+E0000–U+E007F).`,
         filePath,
         line: i,
         column: m.index,
@@ -612,7 +627,7 @@ function auditMcpConfig(
         ruleId: 'MCP008',
         severity: 'warning',
         category: 'mcp-permissions',
-        message: `MCP server "${serverName}" is not in allowedMcpServers team policy allowlist.`,
+        message: `MCP server "${serverName}" is not in your allowedMcpServers list.`,
         filePath,
         line: serverLoc.line,
         column: serverLoc.col,

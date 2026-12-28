@@ -2,8 +2,11 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test-and-package:
@@ -16,4 +19,29 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run package
+      - name: The committed command-line bundle matches src/
+        run: git diff --exit-code -- dist/core.cjs
       - run: npm test
+
+  # The command of the README, on machines that have never seen this repository.
+  run-from-github:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - node: '18'
+          - node: '20'
+          - node: '22'
+          - node: '24'
+          - node: '24'
+            npm: '12'
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - if: matrix.npm
+        run: npm install --global npm@${{ matrix.npm }}
+      # By branch name: npm 10 and older cannot fetch a GitHub package by its full commit hash.
+      - run: npx --yes --allow-git=root "github:$GITHUB_REPOSITORY#$GITHUB_REF_NAME" --version

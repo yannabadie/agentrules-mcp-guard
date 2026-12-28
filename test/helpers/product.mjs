@@ -23,6 +23,27 @@ export function newKeyPair() {
   };
 }
 
+/** A license key signed with a throwaway pair: only a product installed with that pair accepts it. */
+export function newLicenseKey({ privateKeyPkcs8Base64 }, payload = {}) {
+  const { signLicense } = require(path.join(ROOT, 'dist', 'core.cjs'));
+  const privateKey = crypto.createPrivateKey({
+    key: Buffer.from(privateKeyPkcs8Base64, 'base64'),
+    type: 'pkcs8',
+    format: 'der',
+  });
+  return signLicense(
+    {
+      tier: 'pro',
+      seats: 1,
+      licenseId: 'lic_test',
+      issuedAt: '2024-01-31T00:00:00Z',
+      expiresAt: '2099-01-31T00:00:00Z',
+      ...payload,
+    },
+    privateKey.export({ type: 'pkcs8', format: 'pem' })
+  );
+}
+
 const VSCODE_STUB = `
 const calls = { info: [], error: [], opened: [] };
 const commands = new Map();
@@ -94,13 +115,16 @@ export function installProduct({ publicKeyBase64 } = {}) {
     secrets: { get: async (key) => secrets.get(key), store: async (key, value) => void secrets.set(key, value) },
   });
 
+  const cliPath = path.join(dir, 'bin', 'agentrules-guard.mjs');
   return {
     dir,
     vscode,
     secrets,
+    cliPath,
     /** Runs the CLI as a customer would; returns { status, stdout, stderr }. */
-    cli(args, env = {}) {
-      return spawnSync(process.execPath, [path.join(dir, 'bin', 'agentrules-guard.mjs'), ...args], {
+    cli(args, env = {}, cwd = undefined) {
+      return spawnSync(process.execPath, [cliPath, ...args], {
+        cwd,
         encoding: 'utf8',
         env: { PATH: process.env.PATH, ...env },
       });

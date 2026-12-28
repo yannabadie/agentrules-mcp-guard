@@ -43,7 +43,7 @@ export function generateSarifReport(audit: WorkspaceAuditResult, toolVersion = V
     locations: [
       {
         physicalLocation: {
-          artifactLocation: { uri: relPath(audit.rootDir, f.filePath) },
+          artifactLocation: { uri: relPath(audit.rootDir, f.filePath).split('/').map(encodeURIComponent).join('/') },
           region: {
             startLine: f.line + 1,
             startColumn: f.column + 1,
@@ -264,20 +264,3 @@ export function generateHtmlReport(audit: WorkspaceAuditResult): string {
 </html>
 `;
 }
-
-export const TEAM_POLICY_PACKS = {
-  strictEnterprise: {
-    tokenWarnThreshold: 3000,
-    tokenErrorThreshold: 6000,
-    requirePinnedMcpPackages: true,
-    disallowAutoApproveWildcard: true,
-    allowedMcpServers: ['filesystem', 'git', 'postgres-readonly'],
-  },
-  agencyStandard: {
-    tokenWarnThreshold: 4000,
-    tokenErrorThreshold: 8000,
-    requirePinnedMcpPackages: true,
-    disallowAutoApproveWildcard: true,
-    allowedMcpServers: [],
-  },
-};

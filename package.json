@@ -2,7 +2,7 @@
   "name": "agentrules-mcp-guard",
   "displayName": "AgentRules & MCP Guard",
   "description": "Real-time security linter & quick-fixes for MCP configs (mcp.json) and AI agent rules (AGENTS.md, CLAUDE.md, .cursorrules, .mdc): detects hidden Unicode prompt-injection, plaintext secrets, unpinned npx supply-chain risks, and rule drift.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "publisher": "yannabadie",
   "license": "MIT",
   "author": {
@@ -106,7 +106,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Optional allowlist of approved MCP server names (Team policy enforcement)."
+          "description": "Names of the MCP servers you accept. Any other server is reported (MCP008). Empty: no restriction."
         },
         "agentrulesGuard.checkoutProUrl": {
           "type": "string",
@@ -124,10 +124,10 @@
     }
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "bundle": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs",
-    "package": "npm run build && npx @vscode/vsce package --no-dependencies"
+    "test": "npm run bundle && node --test test/*.test.mjs",
+    "package": "npm run bundle && npx @vscode/vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

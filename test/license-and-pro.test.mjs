@@ -110,3 +110,12 @@ test('Pro features: SARIF 2.1.0, MCP Lockfile, Pre-Commit Hook, HTML/Markdown re
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('SARIF locations are valid addresses, even for a folder with spaces and accents', () => {
+  const root = path.join(os.tmpdir(), 'project');
+  const filePath = path.join(root, 'mes règles #1', 'AGENTS.md');
+  const file = core.auditDocument(filePath, '# Rules\nSafe\u202Etext\n');
+  const sarif = JSON.parse(core.generateSarifReport({ rootDir: root, files: [file], workspaceFindings: [] }));
+  const [{ physicalLocation }] = sarif.runs[0].results[0].locations;
+  assert.equal(physicalLocation.artifactLocation.uri, 'mes%20r%C3%A8gles%20%231/AGENTS.md');
+});

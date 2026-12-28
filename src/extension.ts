@@ -116,19 +116,12 @@ export function activate(context: vscode.ExtensionContext): void {
     updateDocument(editor.document);
   };
 
-  const requireProLicense = async (featureName: string): Promise<boolean> => {
-    const key = await context.secrets.get(LICENSE_STORAGE_ID);
-    const check = verifyLicense(key);
-    if (check.valid && (check.tier === 'pro' || check.tier === 'team')) {
-      return true;
-    }
-
+  /** Says what a license costs and how the key arrives, after a sentence about what it is needed for. */
+  const offerLicense = async (reason: string): Promise<void> => {
     const cfg = vscode.workspace.getConfiguration('agentrulesGuard');
-    const proUrl = cfg.get<string>('checkoutProUrl', CHECKOUT_PRO_URL);
-    const teamUrl = cfg.get<string>('checkoutTeamUrl', CHECKOUT_TEAM_URL);
-
     const pick = await vscode.window.showInformationMessage(
-      `${featureName} requires an AgentRules & MCP Guard Pro (29 EUR / 1 yr) or Team (99 EUR / 10 seats) offline Ed25519 license. ${check.reason ?? ''}`,
+      `${reason} One payment, valid 1 year, no subscription: 29 EUR for 1 person, 99 EUR for up to 10 people. ` +
+        'Stripe shows the key right after the payment.',
       'Activate License Key',
       'Get Pro (29 EUR)',
       'Get Team (99 EUR)'
@@ -136,10 +129,18 @@ export function activate(context: vscode.ExtensionContext): void {
     if (pick === 'Activate License Key') {
       await vscode.commands.executeCommand('agentrulesGuard.activateLicense');
     } else if (pick === 'Get Pro (29 EUR)') {
-      await vscode.env.openExternal(vscode.Uri.parse(proUrl));
+      await vscode.env.openExternal(vscode.Uri.parse(cfg.get<string>('checkoutProUrl', CHECKOUT_PRO_URL)));
     } else if (pick === 'Get Team (99 EUR)') {
-      await vscode.env.openExternal(vscode.Uri.parse(teamUrl));
+      await vscode.env.openExternal(vscode.Uri.parse(cfg.get<string>('checkoutTeamUrl', CHECKOUT_TEAM_URL)));
     }
+  };
+
+  const requireLicense = async (feature: string): Promise<boolean> => {
+    const key = await context.secrets.get(LICENSE_STORAGE_ID);
+    const check = verifyLicense(key);
+    if (check.valid) return true;
+    const refused = key ? ` This key was refused: ${check.reason}` : '';
+    await offerLicense(`${feature} needs a Pro or Team license key.${refused}`);
     return false;
   };
 
@@ -219,12 +220,15 @@ export function activate(context: vscode.ExtensionContext): void {
           `AgentRules & MCP Guard: ${check.tier.toUpperCase()} license active (ID: ${check.payload.licenseId}, ${check.payload.seats} seat(s), expires ${check.payload.expiresAt.slice(0, 10)}).`
         );
       } else {
-        await requireProLicense('Pro & Team features (SARIF, MCP Lockfile, Pre-Commit, Audit Reports)');
+        const status = key ? `Your license key was refused: ${check.reason}` : 'No license key yet.';
+        await offerLicense(
+          `${status} A key adds SARIF export, the pinned MCP lockfile, the pre-commit hook and audit reports.`
+        );
       }
     }),
 
     vscode.commands.registerCommand('agentrulesGuard.exportSarif', async () => {
-      if (!(await requireProLicense('SARIF 2.1.0 CI/CD Export'))) return;
+      if (!(await requireLicense('SARIF export'))) return;
       const rootDir = getRootDir();
       if (!rootDir) return;
       const res = auditWorkspace(rootDir, getAuditOptions());
@@ -234,7 +238,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand('agentrulesGuard.generateLockfile', async () => {
-      if (!(await requireProLicense('Pinned MCP Lockfile Generator'))) return;
+      if (!(await requireLicense('The MCP lockfile'))) return;
       const rootDir = getRootDir();
       if (!rootDir) return;
       const res = auditWorkspace(rootDir, getAuditOptions());
@@ -247,7 +251,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand('agentrulesGuard.generatePreCommit', async () => {
-      if (!(await requireProLicense('Pre-Commit Hook Generator'))) return;
+      if (!(await requireLicense('The pre-commit hook'))) return;
       const rootDir = getRootDir();
       if (!rootDir) return;
       const hookDir = path.join(rootDir, '.git', 'hooks');
@@ -259,7 +263,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.commands.registerCommand('agentrulesGuard.exportReport', async () => {
-      if (!(await requireProLicense('Full HTML/Markdown Audit Report'))) return;
+      if (!(await requireLicense('The audit report'))) return;
       const rootDir = getRootDir();
       if (!rootDir) return;
       const fmt = await vscode.window.showQuickPick(['HTML (.html)', 'Markdown (.md)'], {

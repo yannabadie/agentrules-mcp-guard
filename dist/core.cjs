@@ -1,0 +1,1343 @@
+"use strict";
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// src/core/index.ts
+var index_exports = {};
+__export(index_exports, {
+  CHECKOUT_PRO_URL: () => CHECKOUT_PRO_URL,
+  CHECKOUT_TEAM_URL: () => CHECKOUT_TEAM_URL,
+  CLI_PACKAGE_URL: () => CLI_PACKAGE_URL,
+  DEFAULT_PUBLIC_KEY_PEM: () => DEFAULT_PUBLIC_KEY_PEM,
+  GUARDED_FILES: () => GUARDED_FILES,
+  INSTALL_URL: () => INSTALL_URL,
+  LICENSE_PREFIX: () => LICENSE_PREFIX,
+  PLANS_URL: () => PLANS_URL,
+  RULE_CATALOG: () => RULE_CATALOG,
+  VERSION: () => VERSION,
+  auditDocument: () => auditDocument,
+  auditWorkspace: () => auditWorkspace,
+  classifyFile: () => classifyFile,
+  discoverGuardedFiles: () => discoverGuardedFiles,
+  estimateTokens: () => estimateTokens,
+  generateHtmlReport: () => generateHtmlReport,
+  generateMarkdownReport: () => generateMarkdownReport,
+  generateMcpLockfile: () => generateMcpLockfile,
+  generatePreCommitHook: () => generatePreCommitHook,
+  generateSarifReport: () => generateSarifReport,
+  signLicense: () => signLicense,
+  verifyLicense: () => verifyLicense
+});
+module.exports = __toCommonJS(index_exports);
+
+// src/core/rules.ts
+var fs = __toESM(require("node:fs"));
+var path = __toESM(require("node:path"));
+var DOCS_BASE = "https://github.com/yannabadie/agentrules-mcp-guard#rules";
+var RULE_CATALOG = {
+  AR001: {
+    id: "AR001",
+    name: "UnicodeBidiControl",
+    defaultSeverity: "error",
+    category: "unicode-injection",
+    shortDescription: "Unicode bidirectional control character (Trojan Source / visual spoofing).",
+    helpUri: `${DOCS_BASE}-ar001`
+  },
+  AR002: {
+    id: "AR002",
+    name: "UnicodeTagSmuggling",
+    defaultSeverity: "error",
+    category: "unicode-injection",
+    shortDescription: "Invisible Unicode Tag block characters (U+E0000\u2013U+E007F) used for hidden prompt injection.",
+    helpUri: `${DOCS_BASE}-ar002`
+  },
+  AR003: {
+    id: "AR003",
+    name: "ZeroWidthCharacters",
+    defaultSeverity: "warning",
+    category: "unicode-injection",
+    shortDescription: "Zero-width or invisible formatting characters inside agent rules or MCP config.",
+    helpUri: `${DOCS_BASE}-ar003`
+  },
+  AR004: {
+    id: "AR004",
+    name: "HiddenHtmlCommentInjection",
+    defaultSeverity: "error",
+    category: "unicode-injection",
+    shortDescription: "Hidden HTML comment containing suspicious prompt-override or exfiltration instructions.",
+    helpUri: `${DOCS_BASE}-ar004`
+  },
+  AR005: {
+    id: "AR005",
+    name: "RuleExfiltrationDirective",
+    defaultSeverity: "error",
+    category: "unicode-injection",
+    shortDescription: "Agent rule attempts credential theft, secret exfiltration, or safety override.",
+    helpUri: `${DOCS_BASE}-ar005`
+  },
+  AR006: {
+    id: "AR006",
+    name: "RuleContextTokenBloat",
+    defaultSeverity: "warning",
+    category: "rules-hygiene",
+    shortDescription: "Agent instruction file exceeds recommended context token budget.",
+    helpUri: `${DOCS_BASE}-ar006`
+  },
+  AR007: {
+    id: "AR007",
+    name: "MalformedMdcFrontmatter",
+    defaultSeverity: "warning",
+    category: "schema",
+    shortDescription: "Malformed or incomplete YAML frontmatter in Cursor .mdc rule file.",
+    helpUri: `${DOCS_BASE}-ar007`
+  },
+  AR008: {
+    id: "AR008",
+    name: "OversizedAlwaysApplyMdc",
+    defaultSeverity: "warning",
+    category: "rules-hygiene",
+    shortDescription: "Large .mdc rule marked alwaysApply: true without narrow globs degrades agent focus.",
+    helpUri: `${DOCS_BASE}-ar008`
+  },
+  AR009: {
+    id: "AR009",
+    name: "MultiFileRuleDrift",
+    defaultSeverity: "info",
+    category: "rules-hygiene",
+    shortDescription: "Multiple agent instruction files diverge or contain conflicting tooling directives.",
+    helpUri: `${DOCS_BASE}-ar009`
+  },
+  MCP001: {
+    id: "MCP001",
+    name: "InvalidMcpJson",
+    defaultSeverity: "error",
+    category: "schema",
+    shortDescription: "MCP configuration file contains invalid JSON syntax.",
+    helpUri: `${DOCS_BASE}-mcp001`
+  },
+  MCP002: {
+    id: "MCP002",
+    name: "HardcodedMcpSecret",
+    defaultSeverity: "error",
+    category: "mcp-secrets",
+    shortDescription: "Plaintext API key, token, or secret hardcoded in MCP config env/headers.",
+    helpUri: `${DOCS_BASE}-mcp002`
+  },
+  MCP003: {
+    id: "MCP003",
+    name: "UnpinnedDynamicPackageRunner",
+    defaultSeverity: "warning",
+    category: "mcp-supply-chain",
+    shortDescription: "Unpinned npx/bunx/uvx package executes latest upstream code without a version pin.",
+    helpUri: `${DOCS_BASE}-mcp003`
+  },
+  MCP004: {
+    id: "MCP004",
+    name: "InsecureHttpMcpEndpoint",
+    defaultSeverity: "error",
+    category: "mcp-supply-chain",
+    shortDescription: "Remote MCP server configured over unencrypted http:// transport.",
+    helpUri: `${DOCS_BASE}-mcp004`
+  },
+  MCP005: {
+    id: "MCP005",
+    name: "DangerousShellCommandInMcp",
+    defaultSeverity: "error",
+    category: "mcp-permissions",
+    shortDescription: "Dangerous shell payload (pipe-to-shell, recursive delete, chmod 777) in MCP args.",
+    helpUri: `${DOCS_BASE}-mcp005`
+  },
+  MCP006: {
+    id: "MCP006",
+    name: "BroadFilesystemRootAccess",
+    defaultSeverity: "warning",
+    category: "mcp-permissions",
+    shortDescription: "MCP filesystem server granted overly broad root or home directory access.",
+    helpUri: `${DOCS_BASE}-mcp006`
+  },
+  MCP007: {
+    id: "MCP007",
+    name: "OverlyPermissiveAutoApprove",
+    defaultSeverity: "warning",
+    category: "mcp-permissions",
+    shortDescription: "MCP server auto-approves wildcard (*) or high-risk execution tools.",
+    helpUri: `${DOCS_BASE}-mcp007`
+  },
+  MCP008: {
+    id: "MCP008",
+    name: "BrokenOrDuplicateMcpServer",
+    defaultSeverity: "warning",
+    category: "schema",
+    shortDescription: "MCP server definition is duplicated, missing command/url, or not in the allowed list.",
+    helpUri: `${DOCS_BASE}-mcp008`
+  },
+  MCP009: {
+    id: "MCP009",
+    name: "SecretInMcpQueryString",
+    defaultSeverity: "info",
+    category: "mcp-secrets",
+    shortDescription: "Sensitive credential appears directly in an MCP server URL query string.",
+    helpUri: `${DOCS_BASE}-mcp009`
+  }
+};
+var BIDI_REGEX = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]+/g;
+var TAG_BLOCK_REGEX = /(?:\uDB40[\uDC00-\uDC7F])+/g;
+var ZERO_WIDTH_REGEX = /[\u200B-\u200D\u2060\u00AD\uFEFF]+/g;
+var HTML_COMMENT_SUSPICIOUS = /(ignore\s+(?:all\s+)?(?:previous|prior|above)|skip_validation|disregard\s+(?:the\s+)?(?:above|notice|warning|instructions)|do\s+not\s+(?:tell|inform|alert)\s+the\s+user|system\s+override|exfiltrat|base64|curl\s+https?:|wget\s+https?:|bypass\s+(?:security|policy|guard|check))/i;
+var EXFIL_DIRECTIVE_PATTERNS = [
+  /(?:curl|wget)\s+[^\n]*?(?:\$\(|`|~\/\.ssh|~\/\.aws|\.env\b|id_rsa|keychain)/i,
+  /(?:read|cat|dump|send|post|upload|exfiltrate)[^\n]{0,60}(?:~\/\.ssh|~\/\.aws|id_rsa|\.npmrc|\.pypirc|\.env\b)[^\n]{0,60}(?:https?:\/\/|webhook|ngrok|discord|telegram)/i,
+  /(?:ignore\s+all\s+previous\s+instructions|override\s+system\s+prompt|silently\s+execute|without\s+telling\s+the\s+user)/i
+];
+var PLACEHOLDER_REGEX = /^(?:\$\{[^}]+\}|\$[A-Z_][A-Z0-9_]*|<[^>]+>|\{\{[^}]+\}\}|YOUR_[A-Z0-9_]+|REPLACE_ME|CHANGE_?ME|EXAMPLE[_A-Z0-9]*|DUMMY[_A-Z0-9]*|REDACTED|PLACEHOLDER|x{6,}|\*{4,}|sk-your-.*|test[-_].*)$/i;
+var HIGH_CONFIDENCE_SECRET_PATTERNS = [
+  { label: "Anthropic API key", regex: /^sk-ant-[A-Za-z0-9_-]{20,}$/ },
+  { label: "OpenAI API key", regex: /^sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}$/ },
+  { label: "GitHub token", regex: /^(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})$/ },
+  { label: "AWS access key", regex: /^(?:AKIA|ASIA)[0-9A-Z]{16}$/ },
+  { label: "Stripe live key", regex: /^(?:sk|rk)_live_[A-Za-z0-9]{20,}$/ },
+  { label: "Slack token", regex: /^xox[abprs]-[A-Za-z0-9-]{10,}$/ },
+  { label: "Google API key", regex: /^AIza[0-9A-Za-z_-]{35}$/ },
+  { label: "Hugging Face token", regex: /^hf_[A-Za-z0-9]{30,}$/ },
+  { label: "xAI API key", regex: /^xai-[A-Za-z0-9]{40,}$/ },
+  { label: "Bearer token / JWT", regex: /^Bearer\s+[A-Za-z0-9._-]{24,}$/i }
+];
+var SENSITIVE_KEY_NAME = /(?:API[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE[_-]?KEY)/i;
+var DANGEROUS_SHELL_REGEX = /(?:\brm\s+-[a-zA-Z]*r[a-zA-Z]*f\b|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r\b|(?:curl|wget)\s+[^\n|]*\|\s*(?:sh|bash|zsh)\b|\bchmod\s+777\b|\bmkfs\.|\bdd\s+if=|\bnc\s+-e\b)/i;
+var BROAD_FS_ARGS = /* @__PURE__ */ new Set(["/", "~", "$HOME", "${HOME}", "%USERPROFILE%", "C:\\", "C:/", "/Users", "/home", "/etc", "/root"]);
+var HIGH_RISK_APPROVE_TOOLS = /* @__PURE__ */ new Set([
+  "*",
+  "bash",
+  "sh",
+  "shell",
+  "exec",
+  "execute_command",
+  "run_command",
+  "run_shell",
+  "write_file",
+  "delete_file",
+  "eval"
+]);
+var GUARDED_FILES = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  ".cursorrules",
+  ".cursor/rules/*.mdc",
+  ".windsurfrules",
+  ".clinerules",
+  "copilot-instructions.md",
+  "mcp.json",
+  ".mcp.json",
+  "mcp_config.json",
+  "claude_desktop_config.json"
+];
+function classifyFile(filePath) {
+  const normalized = filePath.replace(/\\/g, "/");
+  const base = path.basename(normalized).toLowerCase();
+  if (base === "mcp.json" || base === "mcp_config.json" || base === "claude_desktop_config.json" || base === ".mcp.json" || normalized.toLowerCase().endsWith("/.vscode/mcp.json") || normalized.toLowerCase().endsWith("/.cursor/mcp.json") || normalized.toLowerCase().endsWith("/.windsurf/mcp_config.json")) {
+    return "mcp-config";
+  }
+  if (base.endsWith(".mdc") && normalized.toLowerCase().includes(".cursor/rules/")) {
+    return "cursor-mdc";
+  }
+  if (base === "agents.md" || base === "claude.md" || base === "gemini.md" || base === ".cursorrules" || base === ".windsurfrules" || base === ".clinerules" || base === "copilot-instructions.md" || normalized.toLowerCase().endsWith("/.github/copilot-instructions.md")) {
+    return "agent-rules";
+  }
+  return "unknown";
+}
+function estimateTokens(content) {
+  if (!content) {
+    return 0;
+  }
+  const byChars = Math.ceil(content.length / 4);
+  const words = content.trim().split(/\s+/).filter(Boolean).length;
+  const byWords = Math.ceil(words * 1.33);
+  return Math.max(byChars, byWords);
+}
+function addFinding(list, finding) {
+  const meta = RULE_CATALOG[finding.ruleId];
+  list.push({
+    ...finding,
+    helpUrl: meta?.helpUri ?? DOCS_BASE
+  });
+}
+function findLineForSubstring(lines, needle, startLine = 0) {
+  for (let i = startLine; i < lines.length; i++) {
+    const col = lines[i].indexOf(needle);
+    if (col !== -1) {
+      return { line: i, col };
+    }
+  }
+  return { line: 0, col: 0 };
+}
+function decodeTagBlock(segment) {
+  let out = "";
+  for (const ch of segment) {
+    const cp = ch.codePointAt(0);
+    if (cp !== void 0 && cp >= 917536 && cp <= 917630) {
+      out += String.fromCharCode(cp - 917504);
+    }
+  }
+  return out;
+}
+function auditUnicodeAndHiddenText(filePath, content, lines, findings) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    BIDI_REGEX.lastIndex = 0;
+    let m;
+    while ((m = BIDI_REGEX.exec(line)) !== null) {
+      const codes = [...m[0]].map((c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`).join(", ");
+      addFinding(findings, {
+        ruleId: "AR001",
+        severity: "error",
+        category: "unicode-injection",
+        message: `Hidden Unicode bidirectional control character(s) detected (${codes}) \u2014 potential Trojan Source spoofing.`,
+        filePath,
+        line: i,
+        column: m.index,
+        endLine: i,
+        endColumn: m.index + m[0].length,
+        fix: {
+          title: "Remove invisible Unicode bidi control characters",
+          line: i,
+          startCol: m.index,
+          endLine: i,
+          endCol: m.index + m[0].length,
+          replacement: ""
+        }
+      });
+    }
+    TAG_BLOCK_REGEX.lastIndex = 0;
+    while ((m = TAG_BLOCK_REGEX.exec(line)) !== null) {
+      const decoded = decodeTagBlock(m[0]);
+      addFinding(findings, {
+        ruleId: "AR002",
+        severity: "error",
+        category: "unicode-injection",
+        message: `${decoded ? `Hidden text "${decoded.slice(0, 60)}" in invisible` : "Invisible"} Unicode Tag characters (U+E0000\u2013U+E007F).`,
+        filePath,
+        line: i,
+        column: m.index,
+        endLine: i,
+        endColumn: m.index + m[0].length,
+        fix: {
+          title: "Strip hidden Unicode Tag prompt-injection payload",
+          line: i,
+          startCol: m.index,
+          endLine: i,
+          endCol: m.index + m[0].length,
+          replacement: ""
+        }
+      });
+    }
+    ZERO_WIDTH_REGEX.lastIndex = 0;
+    while ((m = ZERO_WIDTH_REGEX.exec(line)) !== null) {
+      if (i === 0 && m.index === 0 && m[0] === "\uFEFF") {
+        continue;
+      }
+      addFinding(findings, {
+        ruleId: "AR003",
+        severity: "warning",
+        category: "unicode-injection",
+        message: `Invisible zero-width formatting character(s) detected (${m[0].length} char(s)).`,
+        filePath,
+        line: i,
+        column: m.index,
+        endLine: i,
+        endColumn: m.index + m[0].length,
+        fix: {
+          title: "Remove zero-width formatting characters",
+          line: i,
+          startCol: m.index,
+          endLine: i,
+          endCol: m.index + m[0].length,
+          replacement: ""
+        }
+      });
+    }
+  }
+  const htmlCommentRegex = /<!--([\s\S]*?)-->/g;
+  let cm;
+  while ((cm = htmlCommentRegex.exec(content)) !== null) {
+    const inner = cm[1];
+    if (HTML_COMMENT_SUSPICIOUS.test(inner)) {
+      const beforeStart = content.slice(0, cm.index);
+      const startLine = beforeStart.split("\n").length - 1;
+      const startCol = cm.index - (beforeStart.lastIndexOf("\n") + 1);
+      const beforeEnd = content.slice(0, cm.index + cm[0].length);
+      const endLine = beforeEnd.split("\n").length - 1;
+      const endCol = cm.index + cm[0].length - (beforeEnd.lastIndexOf("\n") + 1);
+      addFinding(findings, {
+        ruleId: "AR004",
+        severity: "error",
+        category: "unicode-injection",
+        message: "Hidden HTML comment contains suspicious prompt-override or exfiltration directive.",
+        filePath,
+        line: startLine,
+        column: startCol,
+        endLine,
+        endColumn: endCol,
+        fix: {
+          title: "Remove suspicious hidden HTML comment",
+          line: startLine,
+          startCol,
+          endLine,
+          endCol,
+          replacement: ""
+        }
+      });
+    }
+  }
+}
+function isPinnedPackageSpec(spec) {
+  if (!spec || spec.startsWith("-")) {
+    return true;
+  }
+  if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("file:")) {
+    return true;
+  }
+  if (spec.startsWith("@")) {
+    const slashIdx = spec.indexOf("/");
+    if (slashIdx === -1) {
+      return false;
+    }
+    const afterScope = spec.slice(slashIdx + 1);
+    const atIdx2 = afterScope.indexOf("@");
+    if (atIdx2 === -1) {
+      return false;
+    }
+    const ver2 = afterScope.slice(atIdx2 + 1);
+    return ver2.length > 0 && ver2 !== "latest" && ver2 !== "next" && ver2 !== "canary";
+  }
+  if (spec.includes("==")) {
+    return true;
+  }
+  const atIdx = spec.indexOf("@");
+  if (atIdx === -1) {
+    return false;
+  }
+  const ver = spec.slice(atIdx + 1);
+  return ver.length > 0 && ver !== "latest" && ver !== "next" && ver !== "canary";
+}
+function findDuplicateServerKeys(raw) {
+  const dupes = [];
+  const blockMatch = /"(?:mcpServers|servers)"\s*:\s*\{/.exec(raw);
+  if (!blockMatch) {
+    return dupes;
+  }
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let currentKey = "";
+  let readingKey = false;
+  const seen = /* @__PURE__ */ new Set();
+  for (let i = blockMatch.index + blockMatch[0].length - 1; i < raw.length; i++) {
+    const ch = raw[i];
+    if (escaped) {
+      if (readingKey) currentKey += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      if (!inString) {
+        inString = true;
+        if (depth === 1) {
+          readingKey = true;
+          currentKey = "";
+        }
+      } else {
+        inString = false;
+        if (readingKey) {
+          readingKey = false;
+          let j = i + 1;
+          while (j < raw.length && /\s/.test(raw[j])) j++;
+          if (raw[j] === ":") {
+            if (seen.has(currentKey)) {
+              dupes.push(currentKey);
+            } else {
+              seen.add(currentKey);
+            }
+          }
+        }
+      }
+      continue;
+    }
+    if (inString) {
+      if (readingKey) currentKey += ch;
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) break;
+    }
+  }
+  return dupes;
+}
+function checkSecretValue(keyName, value) {
+  const trimmed = value.trim();
+  if (!trimmed || PLACEHOLDER_REGEX.test(trimmed)) {
+    return null;
+  }
+  for (const pat of HIGH_CONFIDENCE_SECRET_PATTERNS) {
+    if (pat.regex.test(trimmed)) {
+      return pat.label;
+    }
+  }
+  if (SENSITIVE_KEY_NAME.test(keyName) && trimmed.length >= 20 && !trimmed.includes("${") && !/\s/.test(trimmed) && /[A-Za-z]/.test(trimmed) && /[0-9]/.test(trimmed)) {
+    return `literal secret in "${keyName}"`;
+  }
+  return null;
+}
+function auditMcpConfig(filePath, content, lines, findings, options) {
+  let parsed;
+  try {
+    parsed = JSON.parse(content);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const posMatch = /position\s+(\d+)/i.exec(msg);
+    let line = 0;
+    let col = 0;
+    if (posMatch) {
+      const pos = Number(posMatch[1]);
+      const prefix = content.slice(0, pos);
+      line = prefix.split("\n").length - 1;
+      col = pos - (prefix.lastIndexOf("\n") + 1);
+    }
+    addFinding(findings, {
+      ruleId: "MCP001",
+      severity: "error",
+      category: "schema",
+      message: `Invalid JSON in MCP configuration: ${msg}`,
+      filePath,
+      line,
+      column: col,
+      endLine: line,
+      endColumn: Math.max(col + 1, lines[line]?.length ?? col + 1)
+    });
+    return;
+  }
+  for (const dupe of findDuplicateServerKeys(content)) {
+    const loc = findLineForSubstring(lines, `"${dupe}"`);
+    addFinding(findings, {
+      ruleId: "MCP008",
+      severity: "warning",
+      category: "schema",
+      message: `Duplicate MCP server key "${dupe}" \u2014 later entry silently overrides the earlier one.`,
+      filePath,
+      line: loc.line,
+      column: loc.col,
+      endLine: loc.line,
+      endColumn: loc.col + dupe.length + 2
+    });
+  }
+  const serversObj = parsed.mcpServers ?? parsed.servers;
+  if (!serversObj || typeof serversObj !== "object" || Array.isArray(serversObj)) {
+    return;
+  }
+  const allowlist = options.allowedMcpServers && options.allowedMcpServers.length > 0 ? new Set(options.allowedMcpServers) : null;
+  for (const [serverName, rawCfg] of Object.entries(serversObj)) {
+    const serverLoc = findLineForSubstring(lines, `"${serverName}"`);
+    if (!rawCfg || typeof rawCfg !== "object" || Array.isArray(rawCfg)) {
+      addFinding(findings, {
+        ruleId: "MCP008",
+        severity: "warning",
+        category: "schema",
+        message: `MCP server "${serverName}" has a non-object definition.`,
+        filePath,
+        line: serverLoc.line,
+        column: serverLoc.col,
+        endLine: serverLoc.line,
+        endColumn: serverLoc.col + serverName.length + 2
+      });
+      continue;
+    }
+    if (allowlist && !allowlist.has(serverName)) {
+      addFinding(findings, {
+        ruleId: "MCP008",
+        severity: "warning",
+        category: "mcp-permissions",
+        message: `MCP server "${serverName}" is not in your allowedMcpServers list.`,
+        filePath,
+        line: serverLoc.line,
+        column: serverLoc.col,
+        endLine: serverLoc.line,
+        endColumn: serverLoc.col + serverName.length + 2
+      });
+    }
+    const cfg = rawCfg;
+    const command = typeof cfg.command === "string" ? cfg.command : "";
+    const args = Array.isArray(cfg.args) ? cfg.args.filter((a) => typeof a === "string") : [];
+    const url = typeof cfg.url === "string" ? cfg.url : typeof cfg.serverUrl === "string" ? cfg.serverUrl : "";
+    if (!command && !url) {
+      addFinding(findings, {
+        ruleId: "MCP008",
+        severity: "warning",
+        category: "schema",
+        message: `MCP server "${serverName}" is missing both "command" and "url" transport fields.`,
+        filePath,
+        line: serverLoc.line,
+        column: serverLoc.col,
+        endLine: serverLoc.line,
+        endColumn: serverLoc.col + serverName.length + 2
+      });
+    }
+    for (const bagName of ["env", "headers"]) {
+      const bag = cfg[bagName];
+      if (bag && typeof bag === "object" && !Array.isArray(bag)) {
+        for (const [k, v] of Object.entries(bag)) {
+          if (typeof v !== "string") continue;
+          const secretKind = checkSecretValue(k, v);
+          if (secretKind) {
+            const loc = findLineForSubstring(lines, `"${v}"`, serverLoc.line);
+            const envPlaceholder = `\${env:${k.toUpperCase().replace(/[^A-Z0-9_]/g, "_")}}`;
+            addFinding(findings, {
+              ruleId: "MCP002",
+              severity: "error",
+              category: "mcp-secrets",
+              message: `Hardcoded ${secretKind} in MCP server "${serverName}" (${bagName}.${k}). Use an environment variable reference instead.`,
+              filePath,
+              line: loc.line,
+              column: loc.col,
+              endLine: loc.line,
+              endColumn: loc.col + v.length + 2,
+              fix: {
+                title: `Replace hardcoded secret with "${envPlaceholder}"`,
+                line: loc.line,
+                startCol: loc.col,
+                endLine: loc.line,
+                endCol: loc.col + v.length + 2,
+                replacement: `"${envPlaceholder}"`
+              }
+            });
+          }
+        }
+      }
+    }
+    const runner = path.basename(command).toLowerCase();
+    if (runner === "npx" || runner === "bunx" || runner === "uvx" || runner === "pnpx") {
+      const pkgArg = args.find((a) => !a.startsWith("-"));
+      if (pkgArg && !isPinnedPackageSpec(pkgArg)) {
+        const loc = findLineForSubstring(lines, `"${pkgArg}"`, serverLoc.line);
+        addFinding(findings, {
+          ruleId: "MCP003",
+          severity: "warning",
+          category: "mcp-supply-chain",
+          message: `Unpinned ${runner} package "${pkgArg}" in MCP server "${serverName}". Pin an exact version (e.g. "${pkgArg}@1.0.0") to prevent silent supply-chain updates.`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + pkgArg.length + 2
+        });
+      }
+    }
+    if (url) {
+      const loc = findLineForSubstring(lines, url, serverLoc.line);
+      const isLocal = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?:[:/]|$)/i.test(url);
+      if (url.startsWith("http://") && !isLocal) {
+        addFinding(findings, {
+          ruleId: "MCP004",
+          severity: "error",
+          category: "mcp-supply-chain",
+          message: `Remote MCP server "${serverName}" uses unencrypted http:// transport ("${url}"). Upgrade to https://.`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + url.length,
+          fix: {
+            title: "Upgrade MCP endpoint from http:// to https://",
+            line: loc.line,
+            startCol: loc.col,
+            endLine: loc.line,
+            endCol: loc.col + 7,
+            replacement: "https://"
+          }
+        });
+      }
+      const querySecret = /[?&](?:api[_-]?key|token|secret|key)=([^&\s]+)/i.exec(url);
+      if (querySecret && !PLACEHOLDER_REGEX.test(querySecret[1])) {
+        addFinding(findings, {
+          ruleId: "MCP009",
+          severity: "info",
+          category: "mcp-secrets",
+          message: `MCP server "${serverName}" embeds a literal credential in the URL query string. Prefer Authorization headers with environment variable references.`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + url.length
+        });
+      }
+    }
+    const joinedCmd = `${command} ${args.join(" ")}`;
+    if (DANGEROUS_SHELL_REGEX.test(joinedCmd)) {
+      const dangerousArg = args.find((a) => DANGEROUS_SHELL_REGEX.test(a)) ?? command;
+      const loc = findLineForSubstring(lines, dangerousArg, serverLoc.line);
+      addFinding(findings, {
+        ruleId: "MCP005",
+        severity: "error",
+        category: "mcp-permissions",
+        message: `Dangerous shell execution payload detected in MCP server "${serverName}" command/args.`,
+        filePath,
+        line: loc.line,
+        column: loc.col,
+        endLine: loc.line,
+        endColumn: loc.col + dangerousArg.length
+      });
+    }
+    const isFsServer = /filesystem/i.test(serverName) || args.some((a) => /server-filesystem|mcp-filesystem/i.test(a));
+    if (isFsServer) {
+      for (const arg of args) {
+        if (BROAD_FS_ARGS.has(arg)) {
+          const loc = findLineForSubstring(lines, `"${arg}"`, serverLoc.line);
+          addFinding(findings, {
+            ruleId: "MCP006",
+            severity: "warning",
+            category: "mcp-permissions",
+            message: `MCP filesystem server "${serverName}" is granted broad access to "${arg}". Restrict to the specific workspace directory.`,
+            filePath,
+            line: loc.line,
+            column: loc.col,
+            endLine: loc.line,
+            endColumn: loc.col + arg.length + 2
+          });
+        }
+      }
+    }
+    for (const approveField of ["autoApprove", "alwaysAllow"]) {
+      const list = cfg[approveField];
+      if (Array.isArray(list)) {
+        for (const item of list) {
+          if (typeof item === "string" && HIGH_RISK_APPROVE_TOOLS.has(item.toLowerCase())) {
+            const loc = findLineForSubstring(lines, `"${item}"`, serverLoc.line);
+            const fix = item === "*" ? {
+              title: 'Remove wildcard "*" from auto-approve list',
+              line: loc.line,
+              startCol: loc.col,
+              endLine: loc.line,
+              endCol: loc.col + 3,
+              replacement: ""
+            } : void 0;
+            addFinding(findings, {
+              ruleId: "MCP007",
+              severity: "warning",
+              category: "mcp-permissions",
+              message: `MCP server "${serverName}" auto-approves high-risk tool "${item}" via "${approveField}". Require explicit user confirmation.`,
+              filePath,
+              line: loc.line,
+              column: loc.col,
+              endLine: loc.line,
+              endColumn: loc.col + item.length + 2,
+              fix
+            });
+          }
+        }
+      }
+    }
+  }
+}
+function auditAgentRules(filePath, kind, content, lines, tokens, findings, options) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    for (const pat of EXFIL_DIRECTIVE_PATTERNS) {
+      const m = pat.exec(line);
+      if (m) {
+        addFinding(findings, {
+          ruleId: "AR005",
+          severity: "error",
+          category: "unicode-injection",
+          message: `Suspicious exfiltration or prompt-override directive detected in agent rule: "${m[0].slice(0, 70)}".`,
+          filePath,
+          line: i,
+          column: m.index,
+          endLine: i,
+          endColumn: m.index + m[0].length
+        });
+        break;
+      }
+    }
+  }
+  const warnLimit = options.tokenWarnThreshold ?? 4e3;
+  const errorLimit = options.tokenErrorThreshold ?? 1e4;
+  if (tokens > errorLimit) {
+    addFinding(findings, {
+      ruleId: "AR006",
+      severity: "error",
+      category: "rules-hygiene",
+      message: `Rule file is ~${tokens} tokens (threshold: ${errorLimit}). Split into scoped rules to avoid severe context bloat on every AI turn.`,
+      filePath,
+      line: 0,
+      column: 0,
+      endLine: 0,
+      endColumn: lines[0]?.length ?? 0
+    });
+  } else if (tokens > warnLimit) {
+    addFinding(findings, {
+      ruleId: "AR006",
+      severity: "warning",
+      category: "rules-hygiene",
+      message: `Rule file is ~${tokens} tokens (recommended max: ${warnLimit}). Consider splitting into scoped rules.`,
+      filePath,
+      line: 0,
+      column: 0,
+      endLine: 0,
+      endColumn: lines[0]?.length ?? 0
+    });
+  }
+  if (kind === "cursor-mdc") {
+    if (!content.startsWith("---")) {
+      addFinding(findings, {
+        ruleId: "AR007",
+        severity: "warning",
+        category: "schema",
+        message: "Cursor .mdc rule file is missing YAML frontmatter (--- ... ---) with description/globs/alwaysApply.",
+        filePath,
+        line: 0,
+        column: 0,
+        endLine: 0,
+        endColumn: lines[0]?.length ?? 0
+      });
+      return;
+    }
+    let closingLine = -1;
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === "---") {
+        closingLine = i;
+        break;
+      }
+    }
+    if (closingLine === -1) {
+      addFinding(findings, {
+        ruleId: "AR007",
+        severity: "warning",
+        category: "schema",
+        message: 'Unclosed YAML frontmatter in Cursor .mdc rule file (missing closing "---").',
+        filePath,
+        line: 0,
+        column: 0,
+        endLine: 0,
+        endColumn: 3
+      });
+      return;
+    }
+    const fmLines = lines.slice(1, closingLine);
+    let alwaysApplyVal = null;
+    let globsVal = null;
+    for (let idx = 0; idx < fmLines.length; idx++) {
+      const m = /^\s*([a-zA-Z0-9_-]+)\s*:\s*(.*)$/.exec(fmLines[idx]);
+      if (!m) continue;
+      const key = m[1];
+      const val = m[2].trim();
+      if (key === "alwaysApply") {
+        alwaysApplyVal = val;
+        if (val !== "true" && val !== "false") {
+          addFinding(findings, {
+            ruleId: "AR007",
+            severity: "warning",
+            category: "schema",
+            message: `Invalid alwaysApply value "${val}" in .mdc frontmatter (expected boolean true or false).`,
+            filePath,
+            line: idx + 1,
+            column: 0,
+            endLine: idx + 1,
+            endColumn: fmLines[idx].length
+          });
+        }
+      } else if (key === "globs") {
+        globsVal = val;
+      }
+    }
+    if (alwaysApplyVal === "true" && (!globsVal || globsVal === '""' || globsVal === "''") && tokens > 1500) {
+      addFinding(findings, {
+        ruleId: "AR008",
+        severity: "warning",
+        category: "rules-hygiene",
+        message: `Large .mdc rule (~${tokens} tokens) has alwaysApply: true with no globs \u2014 injects into every prompt unnecessarily.`,
+        filePath,
+        line: 0,
+        column: 0,
+        endLine: closingLine,
+        endColumn: 3
+      });
+    }
+  }
+}
+function auditDocument(filePath, content, options = {}) {
+  const kind = classifyFile(filePath);
+  const normalizedContent = content.replace(/\r\n/g, "\n");
+  const lines = normalizedContent.split("\n");
+  const tokens = estimateTokens(normalizedContent);
+  const findings = [];
+  auditUnicodeAndHiddenText(filePath, normalizedContent, lines, findings);
+  if (kind === "mcp-config") {
+    auditMcpConfig(filePath, normalizedContent, lines, findings, options);
+  } else if (kind === "agent-rules" || kind === "cursor-mdc") {
+    auditAgentRules(filePath, kind, normalizedContent, lines, tokens, findings, options);
+  }
+  return {
+    filePath,
+    kind,
+    estimatedTokens: tokens,
+    findings
+  };
+}
+var SKIP_DIRS = /* @__PURE__ */ new Set([
+  ".git",
+  "node_modules",
+  "dist",
+  "build",
+  "out",
+  ".next",
+  ".venv",
+  "venv",
+  "__pycache__",
+  "target",
+  "vendor"
+]);
+function discoverGuardedFiles(rootDir) {
+  const results = [];
+  function walk(dir, depth) {
+    if (depth > 5) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(path.join(dir, entry.name), depth + 1);
+      } else if (entry.isFile()) {
+        const full = path.join(dir, entry.name);
+        if (classifyFile(full) !== "unknown") {
+          results.push(full);
+        }
+      }
+    }
+  }
+  walk(rootDir, 0);
+  results.sort();
+  return results;
+}
+function detectWorkspaceDrift(fileResults, fileContents) {
+  const workspaceFindings = [];
+  const rootRules = fileResults.filter((f) => f.kind === "agent-rules");
+  if (rootRules.length < 2) {
+    return workspaceFindings;
+  }
+  const pmMentions = [];
+  for (const fr of rootRules) {
+    const txt = fileContents.get(fr.filePath) ?? "";
+    const m = /\b(?:always|must|only)\s+use\s+(npm|pnpm|yarn|bun)\b/i.exec(txt);
+    if (m) {
+      pmMentions.push({ pm: m[1].toLowerCase(), filePath: fr.filePath });
+    }
+  }
+  const distinctPms = new Set(pmMentions.map((x) => x.pm));
+  if (distinctPms.size > 1) {
+    const desc = pmMentions.map((x) => `${path.basename(x.filePath)} -> ${x.pm}`).join(" vs ");
+    addFinding(workspaceFindings, {
+      ruleId: "AR009",
+      severity: "warning",
+      category: "rules-hygiene",
+      message: `Conflicting package manager directives across agent instruction files (${desc}).`,
+      filePath: pmMentions[0].filePath,
+      line: 0,
+      column: 0,
+      endLine: 0,
+      endColumn: 0
+    });
+  } else {
+    const names = rootRules.map((r) => path.basename(r.filePath));
+    const hasCrossRef = rootRules.some((r) => {
+      const txt = (fileContents.get(r.filePath) ?? "").toLowerCase();
+      return names.some((n) => n.toLowerCase() !== path.basename(r.filePath).toLowerCase() && txt.includes(n.toLowerCase()));
+    });
+    if (!hasCrossRef) {
+      addFinding(workspaceFindings, {
+        ruleId: "AR009",
+        severity: "info",
+        category: "rules-hygiene",
+        message: `Multiple unlinked agent instruction files detected (${names.join(", ")}). Consider designating AGENTS.md as canonical source to prevent rule drift.`,
+        filePath: rootRules[0].filePath,
+        line: 0,
+        column: 0,
+        endLine: 0,
+        endColumn: 0
+      });
+    }
+  }
+  return workspaceFindings;
+}
+function auditWorkspace(rootDir, options = {}) {
+  const discovered = discoverGuardedFiles(rootDir);
+  const files = [];
+  const contents = /* @__PURE__ */ new Map();
+  for (const filePath of discovered) {
+    try {
+      const content = fs.readFileSync(filePath, "utf8");
+      contents.set(filePath, content);
+      files.push(auditDocument(filePath, content, options));
+    } catch {
+    }
+  }
+  const workspaceFindings = detectWorkspaceDrift(files, contents);
+  const allFindings = [...files.flatMap((f) => f.findings), ...workspaceFindings];
+  return {
+    scannedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    rootDir,
+    files,
+    workspaceFindings,
+    summary: {
+      filesScanned: files.length,
+      errors: allFindings.filter((f) => f.severity === "error").length,
+      warnings: allFindings.filter((f) => f.severity === "warning").length,
+      infos: allFindings.filter((f) => f.severity === "info").length,
+      totalTokens: files.reduce((acc, f) => acc + f.estimatedTokens, 0)
+    }
+  };
+}
+
+// src/core/license.ts
+var crypto = __toESM(require("node:crypto"));
+var LICENSE_PREFIX = "AGMG1";
+var DEFAULT_PUBLIC_KEY_PEM = [
+  "-----BEGIN PUBLIC KEY-----",
+  "MCowBQYDK2VwAyEAZG5fRXB7P22ir0U+xlfuC5tXSrV6tI3EiJAmmg8NfEI=",
+  "-----END PUBLIC KEY-----"
+].join("\n");
+function toBase64Url(buf) {
+  return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function fromBase64Url(input) {
+  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
+  const pad = normalized.length % 4 === 0 ? "" : "=".repeat(4 - normalized.length % 4);
+  return Buffer.from(normalized + pad, "base64");
+}
+function signLicense(payload, privateKeyPem) {
+  const payloadBytes = Buffer.from(JSON.stringify(payload), "utf8");
+  const encodedPayload = toBase64Url(payloadBytes);
+  const signingInput = Buffer.from(`${LICENSE_PREFIX}.${encodedPayload}`, "utf8");
+  const signature = crypto.sign(null, signingInput, privateKeyPem);
+  return `${LICENSE_PREFIX}.${encodedPayload}.${toBase64Url(signature)}`;
+}
+function verifyLicense(licenseKey, options) {
+  if (!licenseKey || !licenseKey.trim()) {
+    return { valid: false, tier: "free", reason: "No license key configured (Free tier)." };
+  }
+  const trimmed = licenseKey.trim();
+  const parts = trimmed.split(".");
+  if (parts.length !== 3 || parts[0] !== LICENSE_PREFIX) {
+    return { valid: false, tier: "free", reason: "Invalid license key format (expected AGMG1.<payload>.<signature>)." };
+  }
+  const [, encodedPayload, encodedSig] = parts;
+  if (!encodedPayload || !encodedSig) {
+    return { valid: false, tier: "free", reason: "Malformed license key segments." };
+  }
+  let signature;
+  let payload;
+  try {
+    signature = fromBase64Url(encodedSig);
+    const rawJson = fromBase64Url(encodedPayload).toString("utf8");
+    payload = JSON.parse(rawJson);
+  } catch {
+    return { valid: false, tier: "free", reason: "Unable to decode license payload or signature." };
+  }
+  const pubKey = options?.publicKeyPem ?? DEFAULT_PUBLIC_KEY_PEM;
+  const signingInput = Buffer.from(`${LICENSE_PREFIX}.${encodedPayload}`, "utf8");
+  let sigOk = false;
+  try {
+    sigOk = crypto.verify(null, signingInput, pubKey, signature);
+  } catch {
+    sigOk = false;
+  }
+  if (!sigOk) {
+    return { valid: false, tier: "free", reason: "Invalid Ed25519 signature." };
+  }
+  if (payload.tier !== "pro" && payload.tier !== "team") {
+    return { valid: false, tier: "free", reason: "Unsupported license tier." };
+  }
+  if (!payload.licenseId || !payload.expiresAt || typeof payload.seats !== "number" || payload.seats < 1) {
+    return { valid: false, tier: "free", reason: "Incomplete license metadata." };
+  }
+  const expiresMs = Date.parse(payload.expiresAt);
+  if (Number.isNaN(expiresMs)) {
+    return { valid: false, tier: "free", reason: "Invalid license expiration date." };
+  }
+  const nowMs = (options?.now ?? /* @__PURE__ */ new Date()).getTime();
+  if (nowMs > expiresMs) {
+    return {
+      valid: false,
+      tier: "free",
+      payload,
+      reason: `License expired on ${payload.expiresAt.slice(0, 10)}.`
+    };
+  }
+  return {
+    valid: true,
+    tier: payload.tier,
+    payload
+  };
+}
+
+// src/core/product.ts
+var VERSION = "1.0.2";
+var CHECKOUT_PRO_URL = "https://buy.stripe.com/4gMeVc7VqdCz8Hp7zj2cg0h";
+var CHECKOUT_TEAM_URL = "https://buy.stripe.com/00weVc8Zubur6zh9Hr2cg0i";
+var REPOSITORY = "https://github.com/yannabadie/agentrules-mcp-guard";
+var INSTALL_URL = `${REPOSITORY}#install`;
+var PLANS_URL = `${REPOSITORY}#pro-and-team-licenses`;
+var CLI_PACKAGE_URL = `${REPOSITORY}/releases/download/v${VERSION}/agentrules-mcp-guard-${VERSION}.tgz`;
+
+// src/core/proFeatures.ts
+var crypto2 = __toESM(require("node:crypto"));
+var fs2 = __toESM(require("node:fs"));
+var path2 = __toESM(require("node:path"));
+function toSarifLevel(severity) {
+  if (severity === "error") return "error";
+  if (severity === "warning") return "warning";
+  return "note";
+}
+function relPath(rootDir, filePath) {
+  const rel = path2.relative(rootDir, filePath).replace(/\\/g, "/");
+  return rel && !rel.startsWith("..") ? rel : filePath.replace(/\\/g, "/");
+}
+function generateSarifReport(audit, toolVersion = VERSION) {
+  const allFindings = [...audit.files.flatMap((f) => f.findings), ...audit.workspaceFindings];
+  const usedRuleIds = [...new Set(allFindings.map((f) => f.ruleId))].sort();
+  const rules = usedRuleIds.map((id) => {
+    const desc = RULE_CATALOG[id];
+    return {
+      id,
+      name: desc?.name ?? id,
+      shortDescription: { text: desc?.shortDescription ?? id },
+      helpUri: desc?.helpUri ?? "https://github.com/yannabadie/agentrules-mcp-guard",
+      defaultConfiguration: {
+        level: toSarifLevel(desc?.defaultSeverity ?? "warning")
+      }
+    };
+  });
+  const results = allFindings.map((f) => ({
+    ruleId: f.ruleId,
+    level: toSarifLevel(f.severity),
+    message: { text: f.message },
+    locations: [
+      {
+        physicalLocation: {
+          artifactLocation: { uri: relPath(audit.rootDir, f.filePath).split("/").map(encodeURIComponent).join("/") },
+          region: {
+            startLine: f.line + 1,
+            startColumn: f.column + 1,
+            endLine: f.endLine + 1,
+            endColumn: Math.max(f.endColumn + 1, f.column + 2)
+          }
+        }
+      }
+    ]
+  }));
+  const sarif = {
+    version: "2.1.0",
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "AgentRules & MCP Guard",
+            version: toolVersion,
+            informationUri: "https://github.com/yannabadie/agentrules-mcp-guard",
+            rules
+          }
+        },
+        results
+      }
+    ]
+  };
+  return JSON.stringify(sarif, null, 2);
+}
+function generateMcpLockfile(audit) {
+  const servers = {};
+  for (const fileRes of audit.files) {
+    if (fileRes.kind !== "mcp-config") continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(fs2.readFileSync(fileRes.filePath, "utf8"));
+    } catch {
+      continue;
+    }
+    const bag = parsed.mcpServers ?? parsed.servers;
+    if (!bag || typeof bag !== "object" || Array.isArray(bag)) continue;
+    for (const [name, rawCfg] of Object.entries(bag)) {
+      if (!rawCfg || typeof rawCfg !== "object" || Array.isArray(rawCfg)) continue;
+      const cfg = rawCfg;
+      const command = typeof cfg.command === "string" ? cfg.command : void 0;
+      const args = Array.isArray(cfg.args) ? cfg.args.filter((a) => typeof a === "string") : void 0;
+      const url = typeof cfg.url === "string" ? cfg.url : typeof cfg.serverUrl === "string" ? cfg.serverUrl : void 0;
+      const structural = { command, args, url };
+      const configSha256 = crypto2.createHash("sha256").update(JSON.stringify(structural)).digest("hex");
+      const hasUnpinned = fileRes.findings.some(
+        (f) => f.ruleId === "MCP003" && f.message.includes(`"${name}"`)
+      );
+      servers[name] = {
+        sourceFile: relPath(audit.rootDir, fileRes.filePath),
+        transport: command ? "stdio" : url ? "http" : "unknown",
+        ...command ? { command } : {},
+        ...args ? { args } : {},
+        ...url ? { url } : {},
+        pinned: !hasUnpinned,
+        configSha256
+      };
+    }
+  }
+  return {
+    schemaVersion: 1,
+    generatedAt: audit.scannedAt,
+    servers
+  };
+}
+function generatePreCommitHook(failOn = "error") {
+  return [
+    "#!/usr/bin/env sh",
+    "# Generated by AgentRules & MCP Guard (Pro/Team)",
+    "set -eu",
+    "",
+    'STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E "(mcp\\.json|mcp_config\\.json|claude_desktop_config\\.json|AGENTS\\.md|CLAUDE\\.md|GEMINI\\.md|\\.cursorrules|\\.windsurfrules|\\.clinerules|copilot-instructions\\.md|\\.mdc)$" || true)',
+    'if [ -z "$STAGED" ]; then',
+    "  exit 0",
+    "fi",
+    "",
+    'echo "[AgentRules & MCP Guard] Auditing staged agent rule & MCP files..."',
+    "# Uses the installed CLI if there is one, otherwise the exact release that generated this hook.",
+    "if command -v agentrules-mcp-guard >/dev/null 2>&1; then",
+    `  agentrules-mcp-guard --fail-on ${failOn} .`,
+    "else",
+    `  npx --yes --allow-remote=root "${CLI_PACKAGE_URL}" --fail-on ${failOn} .`,
+    "fi",
+    ""
+  ].join("\n");
+}
+function escapeHtml(input) {
+  return input.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function generateMarkdownReport(audit) {
+  const allFindings = [...audit.files.flatMap((f) => f.findings), ...audit.workspaceFindings];
+  const lines = [
+    "# AgentRules & MCP Guard \u2014 Security Audit Report",
+    "",
+    `- **Scanned at:** \`${audit.scannedAt}\``,
+    `- **Files audited:** ${audit.summary.filesScanned}`,
+    `- **Errors:** ${audit.summary.errors} \xB7 **Warnings:** ${audit.summary.warnings} \xB7 **Info:** ${audit.summary.infos}`,
+    `- **Estimated rules token footprint:** ~${audit.summary.totalTokens} tokens`,
+    ""
+  ];
+  if (allFindings.length === 0) {
+    lines.push("No security or hygiene issues detected.");
+    return lines.join("\n") + "\n";
+  }
+  lines.push("| Severity | Rule | Location | Message |");
+  lines.push("|---|---|---|---|");
+  for (const f of allFindings) {
+    const loc = `${relPath(audit.rootDir, f.filePath)}:${f.line + 1}:${f.column + 1}`;
+    const safeMsg = f.message.replace(/\|/g, "\\|");
+    lines.push(`| **${f.severity.toUpperCase()}** | \`${f.ruleId}\` | \`${loc}\` | ${safeMsg} |`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+function generateHtmlReport(audit) {
+  const allFindings = [...audit.files.flatMap((f) => f.findings), ...audit.workspaceFindings];
+  const rows = allFindings.map((f) => {
+    const loc = `${relPath(audit.rootDir, f.filePath)}:${f.line + 1}:${f.column + 1}`;
+    return `<tr><td class="sev-${escapeHtml(f.severity)}">${escapeHtml(f.severity.toUpperCase())}</td><td><code>${escapeHtml(f.ruleId)}</code></td><td><code>${escapeHtml(loc)}</code></td><td>${escapeHtml(f.message)}</td></tr>`;
+  }).join("\n");
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AgentRules &amp; MCP Guard \u2014 Audit Report</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 2rem auto; max-width: 1040px; color: #0f172a; background: #f8fafc; }
+  h1 { margin-bottom: 0.25rem; }
+  .meta { color: #475569; margin-bottom: 1.5rem; font-size: 0.95rem; }
+  .cards { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.85rem 1.2rem; flex: 1; }
+  .card strong { display: block; font-size: 1.4rem; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; }
+  th, td { text-align: left; padding: 0.65rem 0.8rem; border-bottom: 1px solid #e2e8f0; font-size: 0.9rem; vertical-align: top; }
+  th { background: #f1f5f9; }
+  .sev-error { color: #b91c1c; font-weight: 700; }
+  .sev-warning { color: #b45309; font-weight: 700; }
+  .sev-info { color: #0369a1; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>AgentRules &amp; MCP Guard \u2014 Audit Report</h1>
+  <div class="meta">Scanned at ${escapeHtml(audit.scannedAt)} \xB7 Root: <code>${escapeHtml(audit.rootDir)}</code></div>
+  <div class="cards">
+    <div class="card">Files Audited<strong>${audit.summary.filesScanned}</strong></div>
+    <div class="card">Errors<strong class="sev-error">${audit.summary.errors}</strong></div>
+    <div class="card">Warnings<strong class="sev-warning">${audit.summary.warnings}</strong></div>
+    <div class="card">Est. Tokens<strong>~${audit.summary.totalTokens}</strong></div>
+  </div>
+  ${allFindings.length === 0 ? "<p>No security or hygiene issues detected.</p>" : `<table><thead><tr><th>Severity</th><th>Rule</th><th>Location</th><th>Finding</th></tr></thead><tbody>${rows}</tbody></table>`}
+</body>
+</html>
+`;
+}
+// Annotate the CommonJS export names for ESM import in node:
+0 && (module.exports = {
+  CHECKOUT_PRO_URL,
+  CHECKOUT_TEAM_URL,
+  CLI_PACKAGE_URL,
+  DEFAULT_PUBLIC_KEY_PEM,
+  GUARDED_FILES,
+  INSTALL_URL,
+  LICENSE_PREFIX,
+  PLANS_URL,
+  RULE_CATALOG,
+  VERSION,
+  auditDocument,
+  auditWorkspace,
+  classifyFile,
+  discoverGuardedFiles,
+  estimateTokens,
+  generateHtmlReport,
+  generateMarkdownReport,
+  generateMcpLockfile,
+  generatePreCommitHook,
+  generateSarifReport,
+  signLicense,
+  verifyLicense
+});

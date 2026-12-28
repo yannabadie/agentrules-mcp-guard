@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { writeDemoProject } from './helpers/demo.mjs';
 import { installProduct } from './helpers/product.mjs';
 
 const require = createRequire(import.meta.url);
@@ -53,14 +56,16 @@ test('the package, the lock file, the CLI, the SARIF report and the README show 
 
   const product = installProduct();
   try {
-    assert.match(product.cli(['--help']).stdout, new RegExp(`CLI v${pkg.version.replaceAll('.', '\\.')}\\b`));
+    assert.equal(product.cli(['--version']).stdout.trim(), pkg.version);
   } finally {
     product.remove();
   }
   const emptyAudit = { rootDir: '.', files: [], workspaceFindings: [] };
   assert.equal(JSON.parse(core.generateSarifReport(emptyAudit)).runs[0].tool.driver.version, pkg.version);
 
-  const mentioned = [...readme.matchAll(/agentrules-mcp-guard-(\d+\.\d+\.\d+)\.(?:vsix|tgz)/g)].map((match) => match[1]);
+  const mentioned = [...readme.matchAll(/agentrules-mcp-guard(?:-(\d+\.\d+\.\d+)\.(?:vsix|tgz)|#v(\d+\.\d+\.\d+))/g)].map(
+    ([, file, tag]) => file ?? tag
+  );
   assert.ok(mentioned.length > 0);
   assert.deepEqual([...new Set(mentioned)], [pkg.version]);
 });
@@ -73,10 +78,34 @@ test('the pre-commit hook runs this exact release, never an npm name that anyone
   assert.equal(spawnSync('sh', ['-n'], { input: hook }).status, 0, 'the hook must be valid shell');
 });
 
-test('the README commands also work with npm 12, which refuses packages given by address unless told otherwise', () => {
-  const commands = readme.split('\n').filter((line) => /\b(?:npx|npm install)\b.*\.tgz/.test(line));
-  assert.ok(commands.length >= 2);
-  for (const command of commands) assert.match(command, /--allow-remote=root /);
+test('the README commands also work with npm 12, which refuses Git and web packages unless told otherwise', () => {
+  const commands = readme.split('\n').filter((line) => /^\s*(?:- run: )?(?:npx|npm install) .*(?:\.tgz|github:)/.test(line));
+  assert.equal(commands.length, 4, commands.join('\n'));
+  for (const command of commands) {
+    assert.match(command, command.includes('github:') ? /--allow-git=root / : /--allow-remote=root /);
+  }
+});
+
+test('the sample at the top of the README is what the scanner really prints', () => {
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'agmg-readme-'));
+  const product = installProduct();
+  try {
+    writeDemoProject(project);
+    const { stdout } = product.cli(['.'], {}, project);
+    const [, sample] = /```text\n(.*?)```/s.exec(readme);
+    assert.equal(sample, stdout);
+  } finally {
+    product.remove();
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('the help link of every rule leads to its line in the README', () => {
+  for (const { id, helpUri } of Object.values(core.RULE_CATALOG)) {
+    const anchor = new URL(helpUri).hash.slice(1);
+    const line = readme.split('\n').find((row) => row.includes(`<a name="${anchor}"></a>`));
+    assert.ok(line?.includes(`\`${id}\``), helpUri);
+  }
 });
 
 test('the command-line package contains what it needs to run, and nothing internal', () => {

@@ -20,7 +20,7 @@ test('VSIX package archive is valid, self-contained, and under 250 KB', () => {
   assert.match(list.stdout, /extension\/media\/icon\.png/);
   assert.match(list.stdout, /extension\/package\.json/);
   assert.match(list.stdout, /extension\/readme\.md/);
-  assert.doesNotMatch(list.stdout, /node_modules\/|worker\/|test\/|LAUNCH_KIT/);
+  assert.doesNotMatch(list.stdout, /node_modules\/|worker\/|test\/|examples\/|audit-report|LAUNCH_KIT|DISTRIBUTION_LOG/i);
 });
 
 test('the packaged extension carries the production public key and the live payment links', () => {

@@ -1,6 +1,9 @@
 node_modules/
 out/
-dist/
+# The command line must run from a plain Git checkout (`npx github:...`), so its bundle is
+# committed. CI rebuilds it and refuses any difference with src/.
+dist/*
+!dist/core.cjs
 *.vsix
 *.tgz
 .DS_Store
