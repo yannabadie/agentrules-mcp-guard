@@ -98,7 +98,7 @@ agentrules-mcp-guard --init-hook .git/hooks/pre-commit .
 
 npm 12 needs `--allow-git=root` or `--allow-remote=root` to fetch a package from GitHub. Older versions ignore the option.
 
-To stay on one version with `npx`, add its tag: `"github:yannabadie/agentrules-mcp-guard#v1.0.2"`. npm 10 and older cannot fetch a full commit hash; a short one works.
+To stay on one version with `npx`, add its tag: `"github:yannabadie/agentrules-mcp-guard#v1.0.2"`. npm 9 and 10 cannot fetch a full commit hash; a short one works.
 
 The exit code is 0 when all is good, 1 when a finding reaches the `--fail-on` level (`error` by default), and 2 for a wrong command or a missing key.
 

@@ -43,5 +43,5 @@ jobs:
           node-version: ${{ matrix.node }}
       - if: matrix.npm
         run: npm install --global npm@${{ matrix.npm }}
-      # By branch name: npm 10 and older cannot fetch a GitHub package by its full commit hash.
+      # By branch name: npm 9 and 10 cannot fetch a GitHub package by its full commit hash.
       - run: npx --yes --allow-git=root "github:$GITHUB_REPOSITORY#$GITHUB_REF_NAME" --version
