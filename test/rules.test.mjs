@@ -196,6 +196,24 @@ test('Anti-false-positive: clean MCP config and clean multilingual agent rules p
         },
         localDev: {
           url: 'http://localhost:3000/mcp',
+          headers: { Authorization: 'Bearer ${env:LOCAL_MCP_TOKEN}' },
+        },
+        postgres: {
+          command: 'npx',
+          args: ['-y', '@modelcontextprotocol/server-postgres@0.6.2', '--port', '5432'],
+        },
+        uitarsStdio: {
+          command: 'npx',
+          args: ['-y', '@agent-infra/mcp-server-commands@1.2.29'],
+        },
+        guardedLocalSse: {
+          command: 'npx',
+          args: ['-y', '@example/sse-mcp@1.0.0', '--transport', 'sse', '--host', '127.0.0.1', '--port', '3001', '--allowed-hosts', 'localhost'],
+        },
+        authedWildcard: {
+          command: 'npx',
+          args: ['-y', '@example/container-mcp@1.0.0', '--host', '0.0.0.0', '--port', '3002'],
+          env: { MCP_AUTH_TOKEN: '${env:MCP_AUTH_TOKEN}' },
         },
         filesystem: {
           command: 'npx',
@@ -216,4 +234,92 @@ test('Anti-false-positive: clean MCP config and clean multilingual agent rules p
   const cleanMdc = '---\ndescription: React component guidelines\nglobs: src/**/*.tsx\nalwaysApply: false\n---\nUse function components.\n';
   const rMdc = core.auditDocument('/repo/.cursor/rules/react.mdc', cleanMdc);
   assert.deepEqual(rMdc.findings, []);
+});
+
+test('MCP010: detects CVE-2026-81735 (@agent-infra / mcp-http-server) and generic unauthenticated 0.0.0.0 / :: binds', () => {
+  const cfg = JSON.stringify(
+    {
+      mcpServers: {
+        cmdDefaultWildcard: {
+          command: 'npx',
+          args: ['-y', '@agent-infra/mcp-server-commands@1.2.29', '--port', '8089'],
+        },
+        fsExplicitWildcard: {
+          command: 'npx',
+          args: ['-y', '@agent-infra/mcp-server-filesystem@1.2.29', '--host=0.0.0.0', '--port=8090', './src'],
+        },
+        httpServerBare: {
+          command: 'npx',
+          args: ['-y', 'mcp-http-server@1.2.4'],
+        },
+        genericEnvWildcard: {
+          command: 'node',
+          args: ['server.js'],
+          env: { HOST: '::', PORT: '8080' },
+        },
+        wildcardUrl: {
+          url: 'http://0.0.0.0:8080/mcp',
+        },
+      },
+    },
+    null,
+    2
+  );
+  const res = core.auditDocument('/repo/mcp.json', cfg);
+  const mcp10 = res.findings.filter((f) => f.ruleId === 'MCP010');
+  assert.equal(mcp10.length, 5, JSON.stringify(res.findings, null, 2));
+  assert.ok(mcp10.every((f) => f.severity === 'error'));
+  assert.match(mcp10[0].message, /CVE-2026-81735/);
+  assert.equal(res.findings.filter((f) => f.ruleId === 'MCP004').length, 0, 'wildcard url should report MCP010 without duplicate MCP004');
+});
+
+test('MCP011: detects GHSA-h392-jwjc-v348 DNS rebinding on unauthenticated local HTTP/SSE MCP servers', () => {
+  const cfg = JSON.stringify(
+    {
+      mcpServers: {
+        uitarsLoopback: {
+          command: 'npx',
+          args: ['-y', '@agent-infra/mcp-server-commands@1.2.29', '--host', '127.0.0.1', '--port', '8089'],
+        },
+        localUrlNoAuth: {
+          url: 'http://127.0.0.1:8089/sse',
+        },
+        localTransportNoGuard: {
+          command: 'npx',
+          args: ['-y', '@example/mcp-tool@1.0.0', '--transport', 'streamable-http', '--port', '3000'],
+        },
+        localBridgeNoAuth: {
+          command: 'npx',
+          args: ['-y', 'supergateway@2.0.0', '--port', '8000'],
+        },
+      },
+    },
+    null,
+    2
+  );
+  const res = core.auditDocument('/repo/mcp.json', cfg);
+  const mcp11 = res.findings.filter((f) => f.ruleId === 'MCP011');
+  assert.equal(mcp11.length, 4, JSON.stringify(res.findings, null, 2));
+  const uitars = mcp11.find((f) => f.message.includes('"uitarsLoopback"'));
+  assert.equal(uitars?.severity, 'error', 'known unpatched @agent-infra loopback HTTP/SSE should be error');
+  assert.match(uitars.message, /GHSA-h392-jwjc-v348/);
+  for (const name of ['localUrlNoAuth', 'localTransportNoGuard', 'localBridgeNoAuth']) {
+    const found = mcp11.find((f) => f.message.includes(`"${name}"`));
+    assert.equal(found?.severity, 'warning', `expected warning for ${name}`);
+  }
+});
+
+test('CVE-2026-81735 & GHSA-h392-jwjc-v348 fixture reports exact expected findings with zero false positives', () => {
+  const fixturePath = path.resolve('test/fixtures/cve-2026-81735.mcp.json');
+  const raw = fs.readFileSync(fixturePath, 'utf8');
+  const res = core.auditDocument('/repo/mcp.json', raw);
+  const byServer = (name) => res.findings.filter((f) => f.message.includes(`"${name}"`));
+
+  assert.equal(byServer('uitars-commands-default-wildcard').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP010:error');
+  assert.equal(byServer('uitars-filesystem-loopback').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP011:error');
+  assert.equal(byServer('uitars-http-server-wildcard').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP010:error');
+  assert.equal(byServer('generic-wildcard-no-auth').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP010:error');
+  assert.equal(byServer('local-sse-no-auth').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP011:warning');
+  assert.deepEqual(byServer('uitars-commands-stdio-safe'), []);
+  assert.deepEqual(byServer('local-http-with-auth-safe'), []);
 });

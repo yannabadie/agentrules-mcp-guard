@@ -203,6 +203,22 @@ var RULE_CATALOG = {
     category: "mcp-secrets",
     shortDescription: "Sensitive credential appears directly in an MCP server URL query string.",
     helpUri: `${DOCS_BASE}-mcp009`
+  },
+  MCP010: {
+    id: "MCP010",
+    name: "ExposedUnauthenticatedMcpServer",
+    defaultSeverity: "error",
+    category: "mcp-permissions",
+    shortDescription: "MCP HTTP/SSE server binds all interfaces (0.0.0.0 / ::) or runs unpatched CVE-2026-81735 packages without authentication.",
+    helpUri: `${DOCS_BASE}-mcp010`
+  },
+  MCP011: {
+    id: "MCP011",
+    name: "LocalHttpMcpDnsRebinding",
+    defaultSeverity: "warning",
+    category: "mcp-permissions",
+    shortDescription: "Local HTTP/SSE MCP server lacks authentication or Host/Origin validation (DNS rebinding risk, GHSA-h392-jwjc-v348).",
+    helpUri: `${DOCS_BASE}-mcp011`
   }
 };
 var BIDI_REGEX = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]+/g;
@@ -243,6 +259,110 @@ var HIGH_RISK_APPROVE_TOOLS = /* @__PURE__ */ new Set([
   "delete_file",
   "eval"
 ]);
+var CVE_2026_81735_PKG_REGEX = /^(?:mcp-http-server|@agent-infra\/mcp-server-(?:commands|filesystem|browser))(?:@.+)?$/i;
+var CVE_2026_81735_PATH_REGEX = /(?:^|[/\\])(?:mcp-http-server|@agent-infra[/\\]mcp-server-(?:commands|filesystem|browser))(?:[/\\]|$)/i;
+var HTTP_BRIDGE_PKG_REGEX = /^(?:mcp-proxy|supergateway|mcp-remote-proxy)(?:@.+)?$/i;
+var HOST_FLAG_NAMES = ["--host", "--bind", "--listen", "--address", "--hostname", "-H"];
+var PORT_FLAG_NAMES = ["--port", "-p"];
+var TRANSPORT_FLAG_NAMES = ["--transport", "-t"];
+var HTTP_TRANSPORT_VALUE_REGEX = /^(?:http|sse|streamable-http|streamablehttp)$/i;
+var STANDALONE_HTTP_FLAG_REGEX = /^--(?:sse|http|streamable-http)$/i;
+var WILDCARD_HOST_REGEX = /^(?:0\.0\.0\.0(?::\d+)?|\[?::\]?(?::\d+)?|\[?::0\]?(?::\d+)?|\*(?::\d+)?)$/;
+var LOOPBACK_HOST_REGEX = /^(?:127\.0\.0\.1(?::\d+)?|localhost(?::\d+)?|\[?::1\]?(?::\d+)?)$/i;
+var ENV_HOST_KEY_REGEX = /^(?:HOST|MCP_HOST|BIND_HOST|LISTEN_HOST|SERVER_HOST|UVICORN_HOST|FASTAPI_HOST)$/i;
+var AUTH_HEADER_KEY_REGEX = /(?:^authorization$|^proxy-authorization$|^x-api-key$|^api-key$|^x-auth-token$|^x-access-token$|auth|token|api[-_]?key|secret)/i;
+var AUTH_FLAG_REGEX = /^--(?:token|auth|auth-token|api-key|bearer|bearer-token|secret|password|header)(?:=|$)/i;
+var AUTH_ENV_KEY_REGEX = /(?:AUTH|TOKEN|API[_-]?KEY|SECRET|PASSWORD|BEARER)/i;
+var HOST_ORIGIN_GUARD_FLAG_REGEX = /^--(?:allowed-hosts|allowed-origins|host-header-validation|enable-dns-rebinding-protection|dns-rebinding-protection|validate-host|cors-origin)(?:=|$)/i;
+var HOST_ORIGIN_GUARD_ENV_REGEX = /^(?:ALLOWED_HOSTS|ALLOWED_ORIGINS|MCP_ALLOWED_HOSTS|MCP_ALLOWED_ORIGINS|ENABLE_DNS_REBINDING_PROTECTION|DNS_REBINDING_PROTECTION)$/i;
+function extractCve202681735Package(command, args) {
+  for (const token of [command, ...args]) {
+    const trimmed = token.trim();
+    if (!trimmed) continue;
+    if (CVE_2026_81735_PKG_REGEX.test(trimmed)) {
+      return trimmed;
+    }
+    if (CVE_2026_81735_PATH_REGEX.test(trimmed)) {
+      return trimmed;
+    }
+  }
+  return null;
+}
+function parseFlagValue(args, flagNames) {
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    for (const flag of flagNames) {
+      const isShort = flag.length === 2 && flag.startsWith("-") && !flag.startsWith("--");
+      const eqPrefix = `${flag}=`;
+      if (isShort) {
+        if (token === flag && i + 1 < args.length) {
+          return { flag, value: args[i + 1], rawToken: args[i + 1] };
+        }
+        if (token.startsWith(eqPrefix)) {
+          return { flag, value: token.slice(eqPrefix.length), rawToken: token };
+        }
+      } else {
+        const lower = token.toLowerCase();
+        const lowerFlag = flag.toLowerCase();
+        if (lower === lowerFlag && i + 1 < args.length) {
+          return { flag, value: args[i + 1], rawToken: args[i + 1] };
+        }
+        if (lower.startsWith(`${lowerFlag}=`)) {
+          return { flag, value: token.slice(lowerFlag.length + 1), rawToken: token };
+        }
+      }
+    }
+  }
+  return null;
+}
+function findEnvEntry(cfg, keyRegex) {
+  const env = cfg.env;
+  if (!env || typeof env !== "object" || Array.isArray(env)) {
+    return null;
+  }
+  for (const [k, v] of Object.entries(env)) {
+    if (typeof v === "string" && v.trim().length > 0 && keyRegex.test(k)) {
+      return { key: k, value: v.trim() };
+    }
+  }
+  return null;
+}
+function hasAuthHeaders(cfg) {
+  const headers = cfg.headers;
+  if (!headers || typeof headers !== "object" || Array.isArray(headers)) {
+    return false;
+  }
+  for (const [k, v] of Object.entries(headers)) {
+    if (typeof v === "string" && v.trim().length > 0 && AUTH_HEADER_KEY_REGEX.test(k)) {
+      return true;
+    }
+  }
+  return false;
+}
+function hasAuthConfig(args, cfg) {
+  if (hasAuthHeaders(cfg)) return true;
+  if (findEnvEntry(cfg, AUTH_ENV_KEY_REGEX)) return true;
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (AUTH_FLAG_REGEX.test(token)) {
+      if (token.toLowerCase().startsWith("--header")) {
+        const headerVal = token.includes("=") ? token.slice(token.indexOf("=") + 1) : args[i + 1] ?? "";
+        if (/(?:authorization|x-api-key|x-auth-token|bearer)/i.test(headerVal)) {
+          return true;
+        }
+      } else {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function hasHostOriginGuard(args, cfg) {
+  if (args.some((a) => HOST_ORIGIN_GUARD_FLAG_REGEX.test(a))) {
+    return true;
+  }
+  return findEnvEntry(cfg, HOST_ORIGIN_GUARD_ENV_REGEX) !== null;
+}
 var GUARDED_FILES = [
   "AGENTS.md",
   "CLAUDE.md",
@@ -662,10 +782,11 @@ function auditMcpConfig(filePath, content, lines, findings, options) {
         });
       }
     }
+    const isLoopbackUrl = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(url);
+    const isWildcardUrl = /^https?:\/\/(?:0\.0\.0\.0|\[::\])(?:[:/]|$)/i.test(url);
     if (url) {
       const loc = findLineForSubstring(lines, url, serverLoc.line);
-      const isLocal = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?:[:/]|$)/i.test(url);
-      if (url.startsWith("http://") && !isLocal) {
+      if (url.startsWith("http://") && !isLoopbackUrl && !(isWildcardUrl && !hasAuthHeaders(cfg))) {
         addFinding(findings, {
           ruleId: "MCP004",
           severity: "error",
@@ -699,6 +820,105 @@ function auditMcpConfig(filePath, content, lines, findings, options) {
           endLine: loc.line,
           endColumn: loc.col + url.length
         });
+      }
+    }
+    const cvePkg = extractCve202681735Package(command, args);
+    const hostFlag = parseFlagValue(args, HOST_FLAG_NAMES);
+    const portFlag = parseFlagValue(args, PORT_FLAG_NAMES);
+    const transportFlag = parseFlagValue(args, TRANSPORT_FLAG_NAMES);
+    const hasStandaloneHttpFlag = args.some((a) => STANDALONE_HTTP_FLAG_REGEX.test(a));
+    const hasHttpTransport = hasStandaloneHttpFlag || transportFlag !== null && HTTP_TRANSPORT_VALUE_REGEX.test(transportFlag.value);
+    const envHost = findEnvEntry(cfg, ENV_HOST_KEY_REGEX);
+    const explicitHost = hostFlag?.value ?? envHost?.value ?? null;
+    let handledExposure = false;
+    if (cvePkg) {
+      const isAlwaysHttpPkg = /(?:^|[/\\])mcp-http-server(?:@.+|[/\\]|$)/i.test(cvePkg);
+      const startsHttpMode = isAlwaysHttpPkg || Boolean(portFlag || hostFlag || hasHttpTransport);
+      if (startsHttpMode) {
+        const needle = hostFlag?.rawToken ?? portFlag?.rawToken ?? cvePkg;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
+        if (!explicitHost || WILDCARD_HOST_REGEX.test(explicitHost)) {
+          const detail = explicitHost ? `binds "${cvePkg}" to wildcard interface "${explicitHost}" without authentication (CVE-2026-81735: unauthenticated network RCE/file access)` : `runs "${cvePkg}" in HTTP/SSE mode without --host or authentication (CVE-2026-81735: unpatched npm package defaults to wildcard "::", exposing unauthenticated network RCE/file access)`;
+          addFinding(findings, {
+            ruleId: "MCP010",
+            severity: "error",
+            category: "mcp-permissions",
+            message: `MCP server "${serverName}" ${detail}. Remove --port/--host to use stdio transport instead.`,
+            filePath,
+            line: loc.line,
+            column: loc.col,
+            endLine: loc.line,
+            endColumn: loc.col + needle.length
+          });
+        } else if (LOOPBACK_HOST_REGEX.test(explicitHost)) {
+          addFinding(findings, {
+            ruleId: "MCP011",
+            severity: "error",
+            category: "mcp-permissions",
+            message: `MCP server "${serverName}" runs "${cvePkg}" in local HTTP/SSE mode on "${explicitHost}" without authentication or Host header validation (GHSA-h392-jwjc-v348 DNS rebinding). Remove --port/--host to use stdio transport instead.`,
+            filePath,
+            line: loc.line,
+            column: loc.col,
+            endLine: loc.line,
+            endColumn: loc.col + needle.length
+          });
+        }
+        handledExposure = true;
+      }
+    }
+    if (!handledExposure) {
+      const wildcardFromArgs = hostFlag && WILDCARD_HOST_REGEX.test(hostFlag.value) ? hostFlag : null;
+      const wildcardFromEnv = envHost && WILDCARD_HOST_REGEX.test(envHost.value) ? envHost : null;
+      if ((wildcardFromArgs || wildcardFromEnv || isWildcardUrl) && !hasAuthConfig(args, cfg)) {
+        const needle = wildcardFromArgs?.rawToken ?? wildcardFromEnv?.value ?? url;
+        const wildcardLabel = wildcardFromArgs?.value ?? wildcardFromEnv?.value ?? url;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
+        addFinding(findings, {
+          ruleId: "MCP010",
+          severity: "error",
+          category: "mcp-permissions",
+          message: `MCP server "${serverName}" exposes an unauthenticated listener on wildcard interface "${wildcardLabel}" (0.0.0.0 / ::), making tools reachable across the network (CVE-2026-81735 pattern). Prefer stdio transport, or bind to 127.0.0.1 with authentication and Host/Origin checks.`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + needle.length
+        });
+        handledExposure = true;
+      }
+    }
+    if (!handledExposure) {
+      if (isLoopbackUrl && !hasAuthHeaders(cfg)) {
+        const loc = findLineForSubstring(lines, url, serverLoc.line);
+        addFinding(findings, {
+          ruleId: "MCP011",
+          severity: "warning",
+          category: "mcp-permissions",
+          message: `Local HTTP/SSE MCP server "${serverName}" ("${url}") has no authentication header and may be vulnerable to browser DNS rebinding (GHSA-h392-jwjc-v348). Prefer stdio transport, or require an Authorization header and strict Host/Origin validation.`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + url.length
+        });
+      } else {
+        const isHttpBridge = [command, ...args].some((t) => HTTP_BRIDGE_PKG_REGEX.test(path.basename(t)));
+        const startsLocalHttpListener = hasHttpTransport || isHttpBridge && Boolean(portFlag) || Boolean(hostFlag && LOOPBACK_HOST_REGEX.test(hostFlag.value) && portFlag);
+        if (startsLocalHttpListener && !hasAuthConfig(args, cfg) && !hasHostOriginGuard(args, cfg)) {
+          const needle = hostFlag?.rawToken ?? transportFlag?.rawToken ?? portFlag?.rawToken ?? command;
+          const loc = findLineForSubstring(lines, needle, serverLoc.line);
+          addFinding(findings, {
+            ruleId: "MCP011",
+            severity: "warning",
+            category: "mcp-permissions",
+            message: `MCP server "${serverName}" starts a local HTTP/SSE server without authentication or Host/Origin validation (DNS rebinding risk, GHSA-h392-jwjc-v348). Prefer stdio transport, or enforce an auth token and strict Host/Origin allowlists.`,
+            filePath,
+            line: loc.line,
+            column: loc.col,
+            endLine: loc.line,
+            endColumn: loc.col + needle.length
+          });
+        }
       }
     }
     const joinedCmd = `${command} ${args.join(" ")}`;
@@ -1114,7 +1334,7 @@ function verifyLicense(licenseKey, options) {
 }
 
 // src/core/product.ts
-var VERSION = "1.0.2";
+var VERSION = "1.0.3";
 var CHECKOUT_PRO_URL = "https://buy.stripe.com/4gMeVc7VqdCz8Hp7zj2cg0h";
 var CHECKOUT_TEAM_URL = "https://buy.stripe.com/00weVc8Zubur6zh9Hr2cg0i";
 var REPOSITORY = "https://github.com/yannabadie/agentrules-mcp-guard";
