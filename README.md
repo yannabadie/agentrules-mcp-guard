@@ -1,5 +1,7 @@
 # AgentRules & MCP Guard
 
+[![Open VSX Version](https://img.shields.io/open-vsx/v/yannabadie/agentrules-mcp-guard)](https://open-vsx.org/extension/yannabadie/agentrules-mcp-guard)
+
 AI coding agents take `AGENTS.md`, `CLAUDE.md`, `.cursorrules` and `mcp.json` at face value. This linter finds what a review misses in those files: instructions hidden in invisible characters, API keys in plain text, MCP servers that run whatever was published last.
 
 Try it on a project, with nothing to install (Node.js 18 or later):
@@ -69,16 +71,21 @@ Coding agents read rule files and start MCP servers on their own. Four things go
 
 ### Editor extension
 
-For VS Code, Cursor, Windsurf, VSCodium and Antigravity. Download `agentrules-mcp-guard-1.0.2.vsix` from the [latest release](https://github.com/yannabadie/agentrules-mcp-guard/releases/latest), then:
+**Cursor, Windsurf, Antigravity and VSCodium** — install directly from [Open VSX](https://open-vsx.org/extension/yannabadie/agentrules-mcp-guard) (search `AgentRules & MCP Guard` or `yannabadie.agentrules-mcp-guard` in the Extensions panel, or run from the command line):
 
 ```bash
-code --install-extension agentrules-mcp-guard-1.0.2.vsix     # VS Code
-cursor --install-extension agentrules-mcp-guard-1.0.2.vsix   # Cursor
+cursor --install-extension yannabadie.agentrules-mcp-guard
+windsurf --install-extension yannabadie.agentrules-mcp-guard
+codium --install-extension yannabadie.agentrules-mcp-guard
+```
+
+**VS Code** — download `agentrules-mcp-guard-1.0.2.vsix` from the [latest release](https://github.com/yannabadie/agentrules-mcp-guard/releases/latest) (not listed on the VS Code Marketplace yet):
+
+```bash
+code --install-extension agentrules-mcp-guard-1.0.2.vsix
 ```
 
 Problems show up as you type, with a one-click fix for the rules that have one in the table above. The status bar shows how many tokens the open rule file costs.
-
-The extension is not listed on Open VSX or the VS Code Marketplace yet.
 
 ### CLI usage
 
