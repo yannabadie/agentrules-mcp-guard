@@ -323,3 +323,194 @@ test('CVE-2026-81735 & GHSA-h392-jwjc-v348 fixture reports exact expected findin
   assert.deepEqual(byServer('uitars-commands-stdio-safe'), []);
   assert.deepEqual(byServer('local-http-with-auth-safe'), []);
 });
+
+test('MCP012 (Part A): detects pinned vulnerable datalayer/jupyter-mcp-server >= 0.22.1, < 2.2.6 with rigorous semver and zero false positives', () => {
+  const cfg = JSON.stringify(
+    {
+      mcpServers: {
+        belowRange: { command: 'uvx', args: ['jupyter-mcp-server==0.22.0'] },
+        minBoundary: { command: 'uvx', args: ['jupyter-mcp-server==0.22.1'] },
+        preReleaseMin: { command: 'uvx', args: ['jupyter-mcp-server==0.22.1-rc.1'] },
+        multiDigitMinor: { command: 'pipx', args: ['run', 'jupyter-mcp-server@0.22.10'] },
+        uvToolRun: { command: 'uv', args: ['tool', 'run', '--from', 'jupyter-mcp-server==1.5.0', 'jupyter-mcp-server'] },
+        fromEquals: { command: 'uvx', args: ['--from=jupyter-mcp-server==2.2.5', 'jupyter-mcp-server'] },
+        dockerRegistryPrefix: { command: 'docker', args: ['run', '-i', '--rm', 'docker.io/datalayer/jupyter-mcp-server:v2.2.5'] },
+        fixedBoundary: { command: 'uvx', args: ['jupyter-mcp-server==2.2.6'] },
+        currentRelease: { command: 'docker', args: ['run', '-i', '--rm', 'datalayer/jupyter-mcp-server:2.3.9'] },
+        unpinnedAtLatest: { command: 'uvx', args: ['jupyter-mcp-server@latest'] },
+        unpinnedDockerLatest: { command: 'docker', args: ['run', '-i', '--rm', 'datalayer/jupyter-mcp-server:latest'] },
+        unpinnedBareUvx: { command: 'uvx', args: ['jupyter-mcp-server'] },
+        pythonModuleUnpinned: { command: 'python3', args: ['-m', 'jupyter_mcp_server'] },
+      },
+    },
+    null,
+    2
+  );
+
+  const res = core.auditDocument('/repo/mcp.json', cfg);
+  const mcp12ByServer = (name) => res.findings.filter((f) => f.ruleId === 'MCP012' && f.message.includes(`"${name}"`));
+
+  // Vulnerable pinned versions -> MCP012 error with CVE/GHSA/CWE references
+  for (const vuln of ['minBoundary', 'multiDigitMinor', 'uvToolRun', 'fromEquals', 'dockerRegistryPrefix']) {
+    const found = mcp12ByServer(vuln);
+    assert.equal(found.length, 1, `Expected 1 MCP012 for ${vuln}, got ${JSON.stringify(found)}`);
+    assert.equal(found[0].severity, 'error');
+    assert.match(found[0].message, /CVE-2026-160650/);
+    assert.match(found[0].message, /GHSA-rvjm-7hvp-f868/);
+    assert.match(found[0].message, /GHSA-m6qm-2v92-7wx4/);
+    assert.match(found[0].message, /CWE-862/);
+    assert.match(found[0].message, /2\.2\.6/);
+  }
+
+  // Anti-false-positive: < 0.22.1, >= 2.2.6, prerelease < 0.22.1, @latest, :latest, unpinned -> 0 MCP012
+  for (const safe of [
+    'belowRange',
+    'preReleaseMin',
+    'fixedBoundary',
+    'currentRelease',
+    'unpinnedAtLatest',
+    'unpinnedDockerLatest',
+    'unpinnedBareUvx',
+    'pythonModuleUnpinned',
+  ]) {
+    assert.deepEqual(mcp12ByServer(safe), [], `Expected no MCP012 for ${safe}`);
+  }
+
+  // Unpinned uvx is still handled by MCP003, while pinned --from= does not falsely trigger MCP003
+  assert.ok(res.findings.some((f) => f.ruleId === 'MCP003' && f.message.includes('"unpinnedBareUvx"')));
+  assert.ok(res.findings.some((f) => f.ruleId === 'MCP003' && f.message.includes('"unpinnedAtLatest"')));
+  assert.ok(!res.findings.some((f) => f.ruleId === 'MCP003' && f.message.includes('"fromEquals"')));
+});
+
+test('MCP012 (Part B): detects explicit jupyter.connect opt-in (warning on stdio, error on HTTP/SSE) with zero false positives', () => {
+  const cfg = JSON.stringify(
+    {
+      mcpServers: {
+        stdioFlag: {
+          command: 'uvx',
+          args: ['-p', '3.12', 'jupyter-mcp-server==2.3.9', '--capability', 'jupyter.connect'],
+        },
+        stdioEqualsList: {
+          command: 'python3',
+          args: ['-m', 'jupyter_mcp_server', '--capability=kernel.auto-restart,jupyter.connect'],
+        },
+        stdioEnvCap: {
+          command: 'jupyter-mcp-server',
+          env: { JUPYTER_MCP_CAPABILITIES: 'kernel.auto-restart , jupyter.connect' },
+        },
+        stdioRepeatableFlag: {
+          command: 'uvx',
+          args: ['jupyter-mcp-server==2.3.9', '--capability', 'jupyter.notebook', '--capability', 'jupyter.connect'],
+        },
+        httpTransportFlag: {
+          command: 'uvx',
+          args: ['jupyter-mcp-server==2.3.9', '--transport', 'streamable-http', '--capability', 'jupyter.connect'],
+          env: { MCP_AUTH_TOKEN: '${env:MCP_AUTH_TOKEN}' },
+        },
+        httpEnvTransport: {
+          command: 'docker',
+          args: ['run', '-i', '--rm', '-e', 'JUPYTER_MCP_CAPABILITIES=jupyter.connect', '-e', 'TRANSPORT=sse', 'datalayer/jupyter-mcp-server:2.3.9'],
+        },
+        httpHostPort: {
+          command: 'jupyter-mcp-server',
+          args: ['--host', '127.0.0.1', '--port', '4040', '--capability=jupyter.connect'],
+          env: { ALLOWED_HOSTS: 'localhost' },
+        },
+        'jupyter-mcp-server': {
+          url: 'http://127.0.0.1:4040/mcp',
+          headers: { Authorization: 'Bearer ${env:MCP_TOKEN}' },
+          env: { JUPYTER_MCP_CAPABILITIES: 'jupyter.connect' },
+        },
+        otherCapabilitiesOnly: {
+          command: 'uvx',
+          args: ['jupyter-mcp-server==2.3.9', '--capability', 'jupyter.notebook', '--capability=jupyter.connect_readonly'],
+          env: { JUPYTER_MCP_CAPABILITIES: 'jupyter.notebook,jupyter.connect_readonly' },
+        },
+        nonJupyterServer: {
+          command: 'npx',
+          args: ['-y', '@example/other-mcp@1.0.0', '--capability', 'jupyter.connect'],
+          env: { JUPYTER_MCP_CAPABILITIES: 'jupyter.connect' },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const res = core.auditDocument('/repo/.cursor/mcp.json', cfg);
+  const mcp12ByServer = (name) => res.findings.filter((f) => f.ruleId === 'MCP012' && f.message.includes(`"${name}"`));
+
+  // Stdio opt-in -> warning (including uvx -p 3.12 which is Python version, not TCP port)
+  for (const name of ['stdioFlag', 'stdioEqualsList', 'stdioEnvCap', 'stdioRepeatableFlag']) {
+    const found = mcp12ByServer(name);
+    assert.equal(found.length, 1, `Expected 1 MCP012 warning for ${name}`);
+    assert.equal(found[0].severity, 'warning', `Expected warning for stdio server ${name}`);
+    assert.match(found[0].message, /jupyter\.connect/);
+    assert.match(found[0].message, /connect_to_jupyter/);
+  }
+
+  // HTTP/SSE / network-exposed opt-in -> escalated to error
+  for (const name of ['httpTransportFlag', 'httpEnvTransport', 'httpHostPort', 'jupyter-mcp-server']) {
+    const found = mcp12ByServer(name);
+    assert.equal(found.length, 1, `Expected 1 MCP012 error for ${name}`);
+    assert.equal(found[0].severity, 'error', `Expected error escalation for network server ${name}`);
+    assert.match(found[0].message, /jupyter\.connect/);
+  }
+
+  // Anti-false-positive: other capabilities or non-Jupyter server -> 0 MCP012
+  assert.deepEqual(mcp12ByServer('otherCapabilitiesOnly'), []);
+  assert.deepEqual(mcp12ByServer('nonJupyterServer'), []);
+});
+
+test('MCP012 (Part A + Part B combined) & SARIF 2.1.0 metadata (CWE-862, CVE-2026-160650, GHSA)', () => {
+  const fixturePath = path.resolve('test/fixtures/cve-2026-160650.mcp.json');
+  const raw = fs.readFileSync(fixturePath, 'utf8');
+  const fileRes = core.auditDocument('/repo/claude_desktop_config.json', raw);
+  const byServer = (name) => fileRes.findings.filter((f) => f.message.includes(`"${name}"`));
+
+  assert.equal(byServer('jupyter-uvx-vuln-min').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:error');
+  assert.equal(byServer('jupyter-uvx-vuln-mid').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:error');
+  assert.equal(byServer('jupyter-docker-vuln-max').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:error');
+  assert.equal(byServer('jupyter-pipx-vuln-at').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:error');
+  assert.deepEqual(byServer('jupyter-safe-pre-range'), []);
+  assert.deepEqual(byServer('jupyter-safe-fixed'), []);
+  assert.deepEqual(byServer('jupyter-safe-current'), []);
+  assert.deepEqual(byServer('jupyter-docker-latest'), []);
+  assert.equal(byServer('jupyter-uvx-unpinned').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP003:warning');
+  assert.equal(byServer('jupyter-cap-stdio-warn').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:warning');
+  assert.equal(byServer('jupyter-cap-eq-list-warn').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:warning');
+  assert.equal(byServer('jupyter-cap-env-http-error').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:error');
+  assert.deepEqual(byServer('jupyter-cap-other-safe'), []);
+  assert.deepEqual(byServer('non-jupyter-cap-safe'), []);
+
+  // Combined Part A + Part B emits 2 distinct diagnostics (vulnerable version error + opt-in warning)
+  const combined = byServer('jupyter-both-vuln-and-cap');
+  assert.equal(combined.length, 2, JSON.stringify(combined, null, 2));
+  assert.equal(combined.map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP012:error,MCP012:warning');
+  assert.match(combined[0].message, /2\.2\.5/);
+  assert.match(combined[1].message, /jupyter\.connect/);
+
+  // Verify SARIF 2.1.0 rule descriptor & results for MCP012
+  const sarif = JSON.parse(
+    core.generateSarifReport({
+      scannedAt: '2026-12-29T18:00:00.000Z',
+      rootDir: '/repo',
+      files: [fileRes],
+      workspaceFindings: [],
+      summary: { filesScanned: 1, errors: 6, warnings: 4, infos: 0, totalTokens: 0 },
+    })
+  );
+  assert.equal(sarif.version, '2.1.0');
+  const mcp12Rule = sarif.runs[0].tool.driver.rules.find((r) => r.id === 'MCP012');
+  assert.ok(mcp12Rule, 'Expected MCP012 rule in SARIF driver.rules');
+  assert.equal(mcp12Rule.name, 'JupyterMcpConnectAuthorizationBypass');
+  assert.ok(mcp12Rule.properties.cwe.includes('CWE-862'));
+  assert.ok(mcp12Rule.properties.tags.includes('external/cwe/cwe-862'));
+  assert.ok(mcp12Rule.properties.tags.includes('CVE-2026-160650'));
+  assert.ok(mcp12Rule.properties.tags.includes('GHSA-rvjm-7hvp-f868'));
+  assert.ok(mcp12Rule.properties.tags.includes('GHSA-m6qm-2v92-7wx4'));
+  assert.ok(mcp12Rule.properties.references.some((u) => u.includes('GHSA-rvjm-7hvp-f868')));
+  assert.ok(mcp12Rule.properties.references.some((u) => u.includes('GHSA-m6qm-2v92-7wx4')));
+  const mcp12Results = sarif.runs[0].results.filter((r) => r.ruleId === 'MCP012');
+  assert.equal(mcp12Results.length, 9);
+});

@@ -219,6 +219,27 @@ var RULE_CATALOG = {
     category: "mcp-permissions",
     shortDescription: "Local HTTP/SSE MCP server lacks authentication or Host/Origin validation (DNS rebinding risk, GHSA-h392-jwjc-v348).",
     helpUri: `${DOCS_BASE}-mcp011`
+  },
+  MCP012: {
+    id: "MCP012",
+    name: "JupyterMcpConnectAuthorizationBypass",
+    defaultSeverity: "error",
+    category: "mcp-permissions",
+    shortDescription: "Vulnerable datalayer/jupyter-mcp-server (>= 0.22.1, < 2.2.6, CVE-2026-160650 / CWE-862) or explicit jupyter.connect capability opt-in allowing dynamic Jupyter backend redirection (SSRF).",
+    fullDescription: "Detects pinned datalayer/jupyter-mcp-server versions in >= 0.22.1, < 2.2.6 affected by CVE-2026-160650 (GHSA-rvjm-7hvp-f868 / GHSA-m6qm-2v92-7wx4, CWE-862 Missing Authorization in connect_to_jupyter), and explicit opt-in to the jupyter.connect capability via --capability or JUPYTER_MCP_CAPABILITIES.",
+    helpUri: `${DOCS_BASE}-mcp012`,
+    cwe: ["CWE-862"],
+    tags: [
+      "security",
+      "external/cwe/cwe-862",
+      "CVE-2026-160650",
+      "GHSA-rvjm-7hvp-f868",
+      "GHSA-m6qm-2v92-7wx4"
+    ],
+    references: [
+      "https://github.com/datalayer/jupyter-mcp-server/security/advisories/GHSA-rvjm-7hvp-f868",
+      "https://github.com/advisories/GHSA-m6qm-2v92-7wx4"
+    ]
   }
 };
 var BIDI_REGEX = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]+/g;
@@ -275,6 +296,181 @@ var AUTH_FLAG_REGEX = /^--(?:token|auth|auth-token|api-key|bearer|bearer-token|s
 var AUTH_ENV_KEY_REGEX = /(?:AUTH|TOKEN|API[_-]?KEY|SECRET|PASSWORD|BEARER)/i;
 var HOST_ORIGIN_GUARD_FLAG_REGEX = /^--(?:allowed-hosts|allowed-origins|host-header-validation|enable-dns-rebinding-protection|dns-rebinding-protection|validate-host|cors-origin)(?:=|$)/i;
 var HOST_ORIGIN_GUARD_ENV_REGEX = /^(?:ALLOWED_HOSTS|ALLOWED_ORIGINS|MCP_ALLOWED_HOSTS|MCP_ALLOWED_ORIGINS|ENABLE_DNS_REBINDING_PROTECTION|DNS_REBINDING_PROTECTION)$/i;
+var JUPYTER_MCP_MIN_VULN = {
+  major: 0,
+  minor: 22,
+  patch: 1,
+  phase: 0,
+  suffixParts: [],
+  normalized: "0.22.1"
+};
+var JUPYTER_MCP_FIXED = {
+  major: 2,
+  minor: 2,
+  patch: 6,
+  phase: 0,
+  suffixParts: [],
+  normalized: "2.2.6"
+};
+var JUPYTER_DOCKER_IMAGE_REGEX = /^(?:(?:[a-z0-9._-]+(?::\d+)?\/)*)datalayer\/jupyter-mcp-server(?::([^@\s]+))?(?:@sha256:[a-f0-9]+)?$/i;
+var JUPYTER_PKG_TOKEN_REGEX = /^(?:.+[/\\])?jupyter[-_]mcp[-_]server(?:\[[a-z0-9_,-]+\])?(?:(?:==|@|:)([^\s]+))?$/i;
+var JUPYTER_CAPABILITY_ENV_REGEX = /^JUPYTER_MCP_CAPABILITIES$/i;
+var JUPYTER_TRANSPORT_ENV_REGEX = /^(?:TRANSPORT|MCP_TRANSPORT)$/i;
+function parseSemver(raw) {
+  const trimmed = raw.trim();
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:(?:-|(?:\.)?(?=[a-zA-Z]))([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+    trimmed
+  );
+  if (!m) {
+    return null;
+  }
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const patch = Number(m[3]);
+  const suffix = m[4] ?? "";
+  let phase = 0;
+  let suffixParts = [];
+  if (suffix) {
+    phase = /^post\d*/i.test(suffix) ? 1 : -1;
+    suffixParts = suffix.split(".").filter(Boolean);
+  }
+  return {
+    major,
+    minor,
+    patch,
+    phase,
+    suffixParts,
+    normalized: `${major}.${minor}.${patch}${suffix ? `-${suffix}` : ""}`
+  };
+}
+function compareSemver(a, b) {
+  if (a.major !== b.major) return a.major - b.major;
+  if (a.minor !== b.minor) return a.minor - b.minor;
+  if (a.patch !== b.patch) return a.patch - b.patch;
+  if (a.phase !== b.phase) return a.phase - b.phase;
+  const len = Math.max(a.suffixParts.length, b.suffixParts.length);
+  for (let i = 0; i < len; i++) {
+    const pa = a.suffixParts[i];
+    const pb = b.suffixParts[i];
+    if (pa === void 0) return -1;
+    if (pb === void 0) return 1;
+    const na = /^\d+$/.test(pa);
+    const nb = /^\d+$/.test(pb);
+    if (na && nb) {
+      const diff = Number(pa) - Number(pb);
+      if (diff !== 0) return diff;
+    } else if (na !== nb) {
+      return na ? -1 : 1;
+    } else if (pa !== pb) {
+      return pa < pb ? -1 : 1;
+    }
+  }
+  return 0;
+}
+function isJupyterMcpVulnerableVersion(rawVersion) {
+  const parsed = parseSemver(rawVersion);
+  if (!parsed) return null;
+  if (compareSemver(parsed, JUPYTER_MCP_MIN_VULN) >= 0 && compareSemver(parsed, JUPYTER_MCP_FIXED) < 0) {
+    return parsed;
+  }
+  return null;
+}
+function inspectJupyterMcpServer(serverName, command, args, url) {
+  let isJupyterMcp = false;
+  let pinnedRawVersion = null;
+  let pinnedToken = null;
+  let matchToken = null;
+  let matchArgIndex = -1;
+  const inspectToken = (rawToken, argIndex) => {
+    const trimmed = rawToken.trim();
+    if (!trimmed) return;
+    const unwrapped = /^--(?:from|with|spec)=/i.test(trimmed) ? trimmed.slice(trimmed.indexOf("=") + 1).trim() : trimmed;
+    const dockerMatch = JUPYTER_DOCKER_IMAGE_REGEX.exec(unwrapped);
+    if (dockerMatch) {
+      isJupyterMcp = true;
+      if (!matchToken) {
+        matchToken = rawToken;
+        matchArgIndex = argIndex;
+      }
+      const tag = dockerMatch[1];
+      if (tag && !pinnedRawVersion && parseSemver(tag)) {
+        pinnedRawVersion = tag;
+        pinnedToken = rawToken;
+      }
+      return;
+    }
+    const pkgMatch = JUPYTER_PKG_TOKEN_REGEX.exec(unwrapped);
+    if (pkgMatch) {
+      isJupyterMcp = true;
+      if (!matchToken) {
+        matchToken = rawToken;
+        matchArgIndex = argIndex;
+      }
+      const ver = pkgMatch[1];
+      if (ver && !pinnedRawVersion && parseSemver(ver)) {
+        pinnedRawVersion = ver;
+        pinnedToken = rawToken;
+      }
+    }
+  };
+  inspectToken(command, -1);
+  for (let i = 0; i < args.length; i++) {
+    inspectToken(args[i], i);
+  }
+  if (!isJupyterMcp && url && (/jupyter[-_]?mcp/i.test(serverName) || /jupyter[-_]?mcp/i.test(url))) {
+    isJupyterMcp = true;
+    matchToken = url;
+  }
+  return { isJupyterMcp, pinnedRawVersion, pinnedToken, matchToken, matchArgIndex };
+}
+function containsJupyterConnectToken(raw) {
+  return raw.split(/[\s,;]+/).map((part) => part.trim().toLowerCase()).some((part) => part === "jupyter.connect");
+}
+function findDockerEnvArg(args, keyRegex) {
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    let assignment = null;
+    if ((token === "-e" || token === "--env") && i + 1 < args.length) {
+      assignment = args[i + 1];
+    } else if (/^--env=/i.test(token)) {
+      assignment = token.slice("--env=".length);
+    }
+    if (!assignment) continue;
+    const eqIdx = assignment.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = assignment.slice(0, eqIdx).trim();
+    const value = assignment.slice(eqIdx + 1).trim();
+    if (value && keyRegex.test(key)) {
+      return { key, value, rawToken: assignment };
+    }
+  }
+  return null;
+}
+function findJupyterConnectCapability(args, cfg) {
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    const lower = token.toLowerCase();
+    if (lower === "--capability" && i + 1 < args.length) {
+      if (containsJupyterConnectToken(args[i + 1])) {
+        return { needle: args[i + 1], sourceLabel: `--capability ${args[i + 1]}` };
+      }
+    } else if (lower.startsWith("--capability=")) {
+      const val = token.slice("--capability=".length);
+      if (containsJupyterConnectToken(val)) {
+        return { needle: token, sourceLabel: token };
+      }
+    }
+  }
+  const envCap = findEnvEntry(cfg, JUPYTER_CAPABILITY_ENV_REGEX);
+  if (envCap && containsJupyterConnectToken(envCap.value)) {
+    return { needle: envCap.value, sourceLabel: `env.${envCap.key}` };
+  }
+  const dockerCap = findDockerEnvArg(args, JUPYTER_CAPABILITY_ENV_REGEX);
+  if (dockerCap && containsJupyterConnectToken(dockerCap.value)) {
+    return { needle: dockerCap.rawToken, sourceLabel: `Docker -e ${dockerCap.key}` };
+  }
+  return null;
+}
 function extractCve202681735Package(command, args) {
   for (const token of [command, ...args]) {
     const trimmed = token.trim();
@@ -766,9 +962,11 @@ function auditMcpConfig(filePath, content, lines, findings, options) {
     }
     const runner = path.basename(command).toLowerCase();
     if (runner === "npx" || runner === "bunx" || runner === "uvx" || runner === "pnpx") {
-      const pkgArg = args.find((a) => !a.startsWith("-"));
+      const fromEqArg = runner === "uvx" ? args.find((a) => /^--from=/i.test(a)) : void 0;
+      const pkgArg = fromEqArg ? fromEqArg.slice("--from=".length) : args.find((a) => !a.startsWith("-"));
       if (pkgArg && !isPinnedPackageSpec(pkgArg)) {
-        const loc = findLineForSubstring(lines, `"${pkgArg}"`, serverLoc.line);
+        const needle = fromEqArg ? `"${fromEqArg}"` : `"${pkgArg}"`;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
         addFinding(findings, {
           ruleId: "MCP003",
           severity: "warning",
@@ -778,7 +976,7 @@ function auditMcpConfig(filePath, content, lines, findings, options) {
           line: loc.line,
           column: loc.col,
           endLine: loc.line,
-          endColumn: loc.col + pkgArg.length + 2
+          endColumn: loc.col + needle.length
         });
       }
     }
@@ -919,6 +1117,51 @@ function auditMcpConfig(filePath, content, lines, findings, options) {
             endColumn: loc.col + needle.length
           });
         }
+      }
+    }
+    const jupyterInfo = inspectJupyterMcpServer(serverName, command, args, url);
+    if (jupyterInfo.isJupyterMcp) {
+      if (jupyterInfo.pinnedRawVersion && jupyterInfo.pinnedToken) {
+        const vulnVer = isJupyterMcpVulnerableVersion(jupyterInfo.pinnedRawVersion);
+        if (vulnVer) {
+          const needle = jupyterInfo.pinnedToken;
+          const loc = findLineForSubstring(lines, needle, serverLoc.line);
+          addFinding(findings, {
+            ruleId: "MCP012",
+            severity: "error",
+            category: "mcp-permissions",
+            message: `MCP server "${serverName}" pins vulnerable datalayer/jupyter-mcp-server version "${vulnVer.normalized}" (affected: >= 0.22.1, < 2.2.6; CVE-2026-160650 / GHSA-rvjm-7hvp-f868 / GHSA-m6qm-2v92-7wx4, CWE-862): connect_to_jupyter bypasses authorization and enables SSRF / Jupyter backend hijack. Upgrade to >= 2.2.6 (recommended >= 2.3.9).`,
+            filePath,
+            line: loc.line,
+            column: loc.col,
+            endLine: loc.line,
+            endColumn: loc.col + needle.length
+          });
+        }
+      }
+      const jupyterConnectCap = findJupyterConnectCapability(args, cfg);
+      if (jupyterConnectCap) {
+        const envTransport = findEnvEntry(cfg, JUPYTER_TRANSPORT_ENV_REGEX) ?? findDockerEnvArg(args, JUPYTER_TRANSPORT_ENV_REGEX);
+        const hasNonStdioEnvTransport = envTransport !== null && envTransport.value.toLowerCase() !== "stdio";
+        const portFlagIndex = portFlag ? args.indexOf(portFlag.flag) : -1;
+        const isUvPythonFlag = portFlag !== null && portFlag.flag === "-p" && (runner === "uvx" || runner === "uv") && (jupyterInfo.matchArgIndex === -1 || portFlagIndex < jupyterInfo.matchArgIndex || !/^\d+$/.test(portFlag.value));
+        const hasNetworkPortFlag = portFlag !== null && !isUvPythonFlag;
+        const hasHttpUrl = /^https?:\/\//i.test(url);
+        const exposesNetworkTransport = hasHttpTransport || hasNetworkPortFlag || Boolean(hostFlag) || Boolean(envHost) || hasNonStdioEnvTransport || hasHttpUrl;
+        const severity = exposesNetworkTransport ? "error" : "warning";
+        const loc = findLineForSubstring(lines, jupyterConnectCap.needle, serverLoc.line);
+        const transportNote = exposesNetworkTransport ? "over an HTTP/SSE or network-exposed transport" : "over local stdio transport";
+        addFinding(findings, {
+          ruleId: "MCP012",
+          severity,
+          category: "mcp-permissions",
+          message: `MCP server "${serverName}" explicitly enables the "jupyter.connect" capability (${jupyterConnectCap.sourceLabel}) ${transportNote}, re-enabling the connect_to_jupyter LLM tool (CVE-2026-160650 / CWE-862: allows dynamic Jupyter URL redirection / SSRF and model-controlled token handling). Remove jupyter.connect unless strictly required in an isolated local session.`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + jupyterConnectCap.needle.length
+        });
       }
     }
     const joinedCmd = `${command} ${args.join(" ")}`;
@@ -1334,7 +1577,7 @@ function verifyLicense(licenseKey, options) {
 }
 
 // src/core/product.ts
-var VERSION = "1.0.3";
+var VERSION = "1.0.4";
 var CHECKOUT_PRO_URL = "https://buy.stripe.com/4gMeVc7VqdCz8Hp7zj2cg0h";
 var CHECKOUT_TEAM_URL = "https://buy.stripe.com/00weVc8Zubur6zh9Hr2cg0i";
 var REPOSITORY = "https://github.com/yannabadie/agentrules-mcp-guard";
@@ -1360,14 +1603,20 @@ function generateSarifReport(audit, toolVersion = VERSION) {
   const usedRuleIds = [...new Set(allFindings.map((f) => f.ruleId))].sort();
   const rules = usedRuleIds.map((id) => {
     const desc = RULE_CATALOG[id];
+    const properties = {};
+    if (desc?.tags && desc.tags.length > 0) properties.tags = desc.tags;
+    if (desc?.cwe && desc.cwe.length > 0) properties.cwe = desc.cwe;
+    if (desc?.references && desc.references.length > 0) properties.references = desc.references;
     return {
       id,
       name: desc?.name ?? id,
       shortDescription: { text: desc?.shortDescription ?? id },
+      ...desc?.fullDescription ? { fullDescription: { text: desc.fullDescription } } : {},
       helpUri: desc?.helpUri ?? "https://github.com/yannabadie/agentrules-mcp-guard",
       defaultConfiguration: {
         level: toSarifLevel(desc?.defaultSeverity ?? "warning")
-      }
+      },
+      ...Object.keys(properties).length > 0 ? { properties } : {}
     };
   });
   const results = allFindings.map((f) => ({

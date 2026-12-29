@@ -66,7 +66,11 @@ export interface RuleDescriptor {
   defaultSeverity: Severity;
   category: RuleCategory;
   shortDescription: string;
+  fullDescription?: string;
   helpUri: string;
+  cwe?: string[];
+  tags?: string[];
+  references?: string[];
 }
 
 export type LicenseTier = 'free' | 'pro' | 'team';

@@ -25,14 +25,21 @@ export function generateSarifReport(audit: WorkspaceAuditResult, toolVersion = V
 
   const rules = usedRuleIds.map((id) => {
     const desc = RULE_CATALOG[id];
+    const properties: Record<string, unknown> = {};
+    if (desc?.tags && desc.tags.length > 0) properties.tags = desc.tags;
+    if (desc?.cwe && desc.cwe.length > 0) properties.cwe = desc.cwe;
+    if (desc?.references && desc.references.length > 0) properties.references = desc.references;
+
     return {
       id,
       name: desc?.name ?? id,
       shortDescription: { text: desc?.shortDescription ?? id },
+      ...(desc?.fullDescription ? { fullDescription: { text: desc.fullDescription } } : {}),
       helpUri: desc?.helpUri ?? 'https://github.com/yannabadie/agentrules-mcp-guard',
       defaultConfiguration: {
         level: toSarifLevel(desc?.defaultSeverity ?? 'warning'),
       },
+      ...(Object.keys(properties).length > 0 ? { properties } : {}),
     };
   });
 

@@ -11,7 +11,7 @@ npx --yes --allow-git=root github:yannabadie/agentrules-mcp-guard .
 ```
 
 ```text
-AgentRules & MCP Guard 1.0.3
+AgentRules & MCP Guard 1.0.4
 
 .cursor/mcp.json
   5:22    warning  MCP003  Unpinned npx package "@modelcontextprotocol/server-github" in MCP server "github". Pin an exact version (e.g. "@modelcontextprotocol/server-github@1.0.0") to prevent silent supply-chain updates.
@@ -26,7 +26,7 @@ AgentRules & MCP Guard 1.0.3
 
 Everything runs on your machine: no account, no telemetry, no upload.
 
-- **Free, MIT license**: all 20 rules, live warnings and one-click fixes in the editor, text and JSON output on the command line.
+- **Free, MIT license**: all 21 rules, live warnings and one-click fixes in the editor, text and JSON output on the command line.
 - **[Pro, 29 € for one year, no subscription](#pro-and-team-licenses)**: SARIF for GitHub code scanning, a pinned MCP lockfile, a pre-commit hook and audit reports.
 
 ---
@@ -38,7 +38,7 @@ Coding agents read rule files and start MCP servers on their own. Five things go
 1. **Invisible instructions**: Unicode Tag characters (`U+E0000–U+E007F`), bidirectional overrides (`U+202E`, `U+2066–U+2069`), zero-width characters and HTML comments. The diff looks clean, but the agent reads them.
 2. **Credentials in MCP configurations**: `sk-ant-...`, `ghp_...`, `AKIA...` or a Bearer token committed in `mcp.json` instead of `${env:...}`.
 3. **Unpinned MCP servers**: `"command": "npx", "args": ["-y", "@org/mcp-server"]` downloads and runs the latest published version at every start.
-4. **Exposed HTTP/SSE MCP servers**: listeners bound to `0.0.0.0` / `::` without authentication (such as unpatched npm packages `mcp-http-server`, `@agent-infra/mcp-server-commands`, and `@agent-infra/mcp-server-filesystem` in **CVE-2026-81735** / `GHSA-p68p-fq8j-3639`) or local `127.0.0.1` HTTP/SSE servers lacking auth and `Host`/`Origin` validation (**GHSA-h392-jwjc-v348** DNS rebinding).
+4. **Exposed or vulnerable MCP servers**: listeners bound to `0.0.0.0` / `::` without authentication (such as unpatched npm packages `mcp-http-server`, `@agent-infra/mcp-server-commands`, and `@agent-infra/mcp-server-filesystem` in **CVE-2026-81735** / `GHSA-p68p-fq8j-3639`), local `127.0.0.1` HTTP/SSE servers lacking auth and `Host`/`Origin` validation (**GHSA-h392-jwjc-v348** DNS rebinding), or vulnerable `datalayer/jupyter-mcp-server` versions (`>= 0.22.1, < 2.2.6`) and explicit `jupyter.connect` opt-ins (**CVE-2026-160650** / `CWE-862` SSRF & backend hijack).
 5. **Rules that contradict each other or fill the context**: `AGENTS.md` says pnpm and `CLAUDE.md` says npm, or one file costs 10,000 tokens on every turn.
 
 ---
@@ -67,6 +67,7 @@ Coding agents read rule files and start MCP servers on their own. Five things go
 | <a name="rules-mcp009"></a>`MCP009` | Info | Literal credential embedded in MCP server URL query string | — |
 | <a name="rules-mcp010"></a>`MCP010` | Error | Unauthenticated HTTP/SSE MCP server bound to `0.0.0.0` / `::`, or unpatched `mcp-http-server` / `@agent-infra/mcp-server-*` in HTTP/SSE mode (`CVE-2026-81735`) | — |
 | <a name="rules-mcp011"></a>`MCP011` | Warning/Error | Local `127.0.0.1` / `localhost` HTTP/SSE MCP server without authentication or `Host`/`Origin` guard — DNS rebinding risk (`GHSA-h392-jwjc-v348`) | — |
+| <a name="rules-mcp012"></a>`MCP012` | Error/Warning | Vulnerable `datalayer/jupyter-mcp-server` (`>= 0.22.1, < 2.2.6`, `CVE-2026-160650` / `CWE-862`) or explicit `jupyter.connect` capability opt-in (warning on `stdio`, error on HTTP/SSE) | — |
 
 ---
 
@@ -82,10 +83,10 @@ windsurf --install-extension yannabadie.agentrules-mcp-guard
 codium --install-extension yannabadie.agentrules-mcp-guard
 ```
 
-**VS Code** — download `agentrules-mcp-guard-1.0.3.vsix` from the [latest release](https://github.com/yannabadie/agentrules-mcp-guard/releases/latest) (not listed on the VS Code Marketplace yet):
+**VS Code** — download `agentrules-mcp-guard-1.0.4.vsix` from the [latest release](https://github.com/yannabadie/agentrules-mcp-guard/releases/latest) (not listed on the VS Code Marketplace yet):
 
 ```bash
-code --install-extension agentrules-mcp-guard-1.0.3.vsix
+code --install-extension agentrules-mcp-guard-1.0.4.vsix
 ```
 
 Problems show up as you type, with a one-click fix for the rules that have one in the table above. The status bar shows how many tokens the open rule file costs.
@@ -95,7 +96,7 @@ Problems show up as you type, with a one-click fix for the rules that have one i
 Run it without installing, as above, or install the command:
 
 ```bash
-npm install --global --allow-remote=root https://github.com/yannabadie/agentrules-mcp-guard/releases/download/v1.0.3/agentrules-mcp-guard-1.0.3.tgz
+npm install --global --allow-remote=root https://github.com/yannabadie/agentrules-mcp-guard/releases/download/v1.0.4/agentrules-mcp-guard-1.0.4.tgz
 
 agentrules-mcp-guard .                                  # free: text output
 agentrules-mcp-guard --format json --fail-on error .    # free: JSON output
@@ -108,7 +109,7 @@ agentrules-mcp-guard --init-hook .git/hooks/pre-commit .
 
 npm 12 needs `--allow-git=root` or `--allow-remote=root` to fetch a package from GitHub. Older versions ignore the option.
 
-To stay on one version with `npx`, add its tag: `"github:yannabadie/agentrules-mcp-guard#v1.0.3"`. npm 9 and 10 cannot fetch a full commit hash; a short one works.
+To stay on one version with `npx`, add its tag: `"github:yannabadie/agentrules-mcp-guard#v1.0.4"`. npm 9 and 10 cannot fetch a full commit hash; a short one works.
 
 The exit code is 0 when all is good, 1 when a finding reaches the `--fail-on` level (`error` by default), and 2 for a wrong command or a missing key.
 
@@ -119,7 +120,7 @@ Free: the job fails when an error is found.
 ```yaml
 steps:
   - uses: actions/checkout@v4
-  - run: npx --yes --allow-git=root "github:yannabadie/agentrules-mcp-guard#v1.0.3" .
+  - run: npx --yes --allow-git=root "github:yannabadie/agentrules-mcp-guard#v1.0.4" .
 ```
 
 Pro and Team: the findings go to the Security tab and to the changed lines of pull requests. Store the key as a repository secret.
@@ -130,7 +131,7 @@ permissions:
   security-events: write
 steps:
   - uses: actions/checkout@v4
-  - run: npx --yes --allow-git=root "github:yannabadie/agentrules-mcp-guard#v1.0.3" --format sarif --out agentrules.sarif --fail-on none .
+  - run: npx --yes --allow-git=root "github:yannabadie/agentrules-mcp-guard#v1.0.4" --format sarif --out agentrules.sarif --fail-on none .
     env:
       AGENTRULES_LICENSE_KEY: ${{ secrets.AGENTRULES_LICENSE_KEY }}
   - uses: github/codeql-action/upload-sarif@v4
@@ -148,7 +149,7 @@ Finding and fixing problems is free. A license adds what you need to follow them
 
 | | Free | Pro | Team |
 |---|:---:|:---:|:---:|
-| All 20 rules, warnings and quick fixes in the editor, token meter | ✓ | ✓ | ✓ |
+| All 21 rules, warnings and quick fixes in the editor, token meter | ✓ | ✓ | ✓ |
 | Text and JSON output on the command line | ✓ | ✓ | ✓ |
 | **SARIF 2.1.0** for GitHub code scanning ([sample](examples/agentrules.sarif)) | | ✓ | ✓ |
 | **MCP lockfile**: each server with a SHA-256 of its configuration ([sample](examples/mcp-guard.lock.json)) | | ✓ | ✓ |

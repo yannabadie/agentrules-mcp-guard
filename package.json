@@ -1,8 +1,8 @@
 {
   "name": "agentrules-mcp-guard",
   "displayName": "AgentRules & MCP Guard",
-  "description": "Real-time security linter & quick-fixes for MCP configs (mcp.json) and AI agent rules (AGENTS.md, CLAUDE.md, .cursorrules, .mdc): detects hidden Unicode prompt-injection, plaintext secrets, unpinned npx supply-chain risks, exposed HTTP/SSE MCP servers (CVE-2026-81735, GHSA-h392-jwjc-v348), and rule drift.",
-  "version": "1.0.3",
+  "description": "Real-time security linter & quick-fixes for MCP configs (mcp.json) and AI agent rules (AGENTS.md, CLAUDE.md, .cursorrules, .mdc): detects hidden Unicode prompt-injection, plaintext secrets, unpinned npx supply-chain risks, exposed HTTP/SSE MCP servers (CVE-2026-81735, GHSA-h392-jwjc-v348), vulnerable jupyter-mcp-server (CVE-2026-160650), and rule drift.",
+  "version": "1.0.4",
   "publisher": "yannabadie",
   "license": "MIT",
   "author": {
