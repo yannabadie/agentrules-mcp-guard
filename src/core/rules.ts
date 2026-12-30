@@ -195,6 +195,34 @@ export const RULE_CATALOG: Record<string, RuleDescriptor> = {
       'https://github.com/advisories/GHSA-m6qm-2v92-7wx4',
     ],
   },
+  MCP013: {
+    id: 'MCP013',
+    name: 'PulumiMcpServerVulnerableOrDeprecated',
+    defaultSeverity: 'error',
+    category: 'mcp-permissions',
+    shortDescription:
+      'Vulnerable @pulumi/mcp-server (< 0.3.0, CVE-2026-82515 / CVE-2026-82516), unauthenticated HTTP/SSE exposure, or deprecated local npm package.',
+    fullDescription:
+      'Detects pinned @pulumi/mcp-server versions affected by CVE-2026-82515 (GHSA-3g65-p4gg-326m, CWE-94, CVSS 9.8, >= 0.1.6 < 0.3.0: unauthenticated HTTP/SSE transport bound to 0.0.0.0 enabling arbitrary provider code execution) and CVE-2026-82516 (GHSA-fxcf-mmj9-m9rg, CWE-88, CVSS 6.5, < 0.3.0: argument injection in registry tools), unpinned HTTP/SSE invocations or wildcard MCP_HTTP_HOST exposure, and usage of the deprecated local @pulumi/mcp-server npm package replaced by the hosted Pulumi MCP server.',
+    helpUri: `${DOCS_BASE}-mcp013`,
+    cwe: ['CWE-94', 'CWE-88'],
+    tags: [
+      'security',
+      'external/cwe/cwe-94',
+      'external/cwe/cwe-88',
+      'CVE-2026-82515',
+      'CVE-2026-82516',
+      'GHSA-3g65-p4gg-326m',
+      'GHSA-fxcf-mmj9-m9rg',
+    ],
+    references: [
+      'https://github.com/advisories/GHSA-3g65-p4gg-326m',
+      'https://github.com/advisories/GHSA-fxcf-mmj9-m9rg',
+      'https://nvd.nist.gov/vuln/detail/CVE-2026-82515',
+      'https://nvd.nist.gov/vuln/detail/CVE-2026-82516',
+      'https://www.pulumi.com/docs/ai/guides/set-up-mcp-server/',
+    ],
+  },
 };
 
 const BIDI_REGEX = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]+/g;
@@ -312,6 +340,57 @@ const JUPYTER_PKG_TOKEN_REGEX =
   /^(?:.+[/\\])?jupyter[-_]mcp[-_]server(?:\[[a-z0-9_,-]+\])?(?:(?:==|@|:)([^\s]+))?$/i;
 const JUPYTER_CAPABILITY_ENV_REGEX = /^JUPYTER_MCP_CAPABILITIES$/i;
 const JUPYTER_TRANSPORT_ENV_REGEX = /^(?:TRANSPORT|MCP_TRANSPORT)$/i;
+
+// CVE-2026-82515 (GHSA-3g65-p4gg-326m, CWE-94, CVSS 9.8): @pulumi/mcp-server >= 0.1.6, < 0.3.0
+// CVE-2026-82516 (GHSA-fxcf-mmj9-m9rg, CWE-88, CVSS 6.5): @pulumi/mcp-server < 0.3.0
+// Deprecated on npm in favor of the hosted Pulumi MCP server (https://www.pulumi.com/docs/ai/guides/set-up-mcp-server/).
+const PULUMI_MCP_RCE_MIN: ParsedSemver = {
+  major: 0,
+  minor: 1,
+  patch: 6,
+  phase: 0,
+  suffixParts: [],
+  normalized: '0.1.6',
+};
+
+const PULUMI_MCP_FIXED: ParsedSemver = {
+  major: 0,
+  minor: 3,
+  patch: 0,
+  phase: 0,
+  suffixParts: [],
+  normalized: '0.3.0',
+};
+
+const PULUMI_HOSTED_DOCS_URL = 'https://www.pulumi.com/docs/ai/guides/set-up-mcp-server/';
+const PULUMI_NPM_PKG_REGEX = /^@pulumi\/mcp-server(?:@([^\s]+))?$/i;
+const PULUMI_LOCAL_PATH_REGEX =
+  /(?:(?:^|[/\\])@pulumi[/\\]mcp-server(?:[/\\]|$)|(?:^|[/\\])pulumi-mcp-server(?:\.[cm]?js)?$)/i;
+const PULUMI_DOCKER_IMAGE_REGEX =
+  /^(?:(?:[a-z0-9._-]+(?::\d+)?\/)*)(?:mcp\/pulumi|pulumi\/mcp-server)(?::([^@\s]+))?(?:@sha256:[a-f0-9]+)?$/i;
+const PULUMI_HTTP_HOST_ENV_REGEX = /^MCP_HTTP_HOST$/i;
+const PULUMI_VALUE_TAKING_FLAGS = new Set([
+  '-e',
+  '--env',
+  '-p',
+  '--port',
+  '-h',
+  '--host',
+  '--bind',
+  '--listen',
+  '--address',
+  '--hostname',
+  '-t',
+  '--transport',
+  '--name',
+  '--network',
+  '-v',
+  '--volume',
+  '-w',
+  '--workdir',
+  '-u',
+  '--user',
+]);
 
 function parseSemver(raw: string): ParsedSemver | null {
   const trimmed = raw.trim();
@@ -503,6 +582,169 @@ function findJupyterConnectCapability(
   }
 
   return null;
+}
+
+interface PulumiMcpInspection {
+  isPulumiMcp: boolean;
+  pinnedSemver: ParsedSemver | null;
+  pinnedToken: string | null;
+  matchToken: string | null;
+  matchArgIndex: number;
+}
+
+function inspectPulumiMcpServer(command: string, args: string[]): PulumiMcpInspection {
+  let isPulumiMcp = false;
+  let pinnedSemver: ParsedSemver | null = null;
+  let pinnedToken: string | null = null;
+  let matchToken: string | null = null;
+  let matchArgIndex = -1;
+
+  const inspectToken = (rawToken: string, argIndex: number): void => {
+    const trimmed = rawToken.trim();
+    if (!trimmed) return;
+
+    const npmMatch = PULUMI_NPM_PKG_REGEX.exec(trimmed);
+    if (npmMatch) {
+      isPulumiMcp = true;
+      if (!matchToken) {
+        matchToken = rawToken;
+        matchArgIndex = argIndex;
+      }
+      const ver = npmMatch[1];
+      if (ver && !pinnedSemver) {
+        const parsed = parseSemver(ver);
+        if (parsed) {
+          pinnedSemver = parsed;
+          pinnedToken = rawToken;
+        }
+      }
+      return;
+    }
+
+    const dockerMatch = PULUMI_DOCKER_IMAGE_REGEX.exec(trimmed);
+    if (dockerMatch) {
+      isPulumiMcp = true;
+      if (!matchToken) {
+        matchToken = rawToken;
+        matchArgIndex = argIndex;
+      }
+      const tag = dockerMatch[1];
+      if (tag && !pinnedSemver) {
+        const parsed = parseSemver(tag);
+        if (parsed) {
+          pinnedSemver = parsed;
+          pinnedToken = rawToken;
+        }
+      }
+      return;
+    }
+
+    if (PULUMI_LOCAL_PATH_REGEX.test(trimmed)) {
+      isPulumiMcp = true;
+      if (!matchToken) {
+        matchToken = rawToken;
+        matchArgIndex = argIndex;
+      }
+    }
+  };
+
+  inspectToken(command, -1);
+  for (let i = 0; i < args.length; i++) {
+    inspectToken(args[i], i);
+  }
+
+  return { isPulumiMcp, pinnedSemver, pinnedToken, matchToken, matchArgIndex };
+}
+
+interface PulumiHttpTransportInfo {
+  startsHttpMode: boolean;
+  transportLabel: string | null;
+  needle: string | null;
+  wildcardHost: string | null;
+  wildcardNeedle: string | null;
+}
+
+function inspectPulumiHttpTransport(
+  args: string[],
+  cfg: Record<string, unknown>,
+  matchArgIndex: number,
+  hostFlag: { flag: string; value: string; rawToken: string } | null,
+  portFlag: { flag: string; value: string; rawToken: string } | null,
+  transportFlag: { flag: string; value: string; rawToken: string } | null,
+  hasHttpTransport: boolean,
+  envHost: { key: string; value: string } | null
+): PulumiHttpTransportInfo {
+  let subcommand: string | null = null;
+  let subcommandToken: string | null = null;
+  const startIdx = matchArgIndex >= 0 ? matchArgIndex + 1 : 0;
+  for (let i = startIdx; i < args.length; i++) {
+    const token = args[i];
+    const prev = i > 0 ? args[i - 1].toLowerCase() : '';
+    if (prev && PULUMI_VALUE_TAKING_FLAGS.has(prev)) {
+      continue;
+    }
+    const lower = token.toLowerCase();
+    if (lower === 'http' || lower === 'sse') {
+      subcommand = lower;
+      subcommandToken = token;
+      break;
+    }
+  }
+
+  const mcpHttpHostEnv = findEnvEntry(cfg, PULUMI_HTTP_HOST_ENV_REGEX);
+  const mcpHttpHostDocker = findDockerEnvArg(args, PULUMI_HTTP_HOST_ENV_REGEX);
+  const dockerEnvHost = findDockerEnvArg(args, ENV_HOST_KEY_REGEX);
+
+  const explicitHostCandidate: { value: string; needle: string } | null =
+    (hostFlag ? { value: hostFlag.value, needle: hostFlag.rawToken } : null) ??
+    (mcpHttpHostEnv ? { value: mcpHttpHostEnv.value, needle: mcpHttpHostEnv.value } : null) ??
+    (mcpHttpHostDocker ? { value: mcpHttpHostDocker.value, needle: mcpHttpHostDocker.rawToken } : null) ??
+    (envHost ? { value: envHost.value, needle: envHost.value } : null) ??
+    (dockerEnvHost ? { value: dockerEnvHost.value, needle: dockerEnvHost.rawToken } : null);
+
+  const wildcardHost =
+    explicitHostCandidate && WILDCARD_HOST_REGEX.test(explicitHostCandidate.value)
+      ? explicitHostCandidate.value
+      : null;
+  const wildcardNeedle: string | null = wildcardHost ? explicitHostCandidate!.needle : null;
+
+  const startsHttpMode = Boolean(
+    subcommand ||
+      hasHttpTransport ||
+      portFlag ||
+      hostFlag ||
+      mcpHttpHostEnv ||
+      mcpHttpHostDocker ||
+      envHost ||
+      dockerEnvHost
+  );
+
+  let transportLabel: string | null = null;
+  let needle: string | null = null;
+  if (subcommandToken) {
+    transportLabel = `"${subcommand}" subcommand`;
+    needle = subcommandToken;
+  } else if (hasHttpTransport) {
+    transportLabel = transportFlag ? `${transportFlag.flag} ${transportFlag.value}` : 'HTTP/SSE flag';
+    needle = transportFlag?.rawToken ?? args.find((a) => STANDALONE_HTTP_FLAG_REGEX.test(a)) ?? null;
+  } else if (wildcardHost) {
+    transportLabel = `host "${wildcardHost}"`;
+    needle = wildcardNeedle;
+  } else if (portFlag) {
+    transportLabel = `${portFlag.flag} ${portFlag.value}`;
+    needle = portFlag.rawToken;
+  } else if (explicitHostCandidate) {
+    transportLabel = `host "${explicitHostCandidate.value}"`;
+    needle = explicitHostCandidate.needle;
+  }
+
+  return {
+    startsHttpMode,
+    transportLabel,
+    needle,
+    wildcardHost,
+    wildcardNeedle,
+  };
 }
 
 function extractCve202681735Package(command: string, args: string[]): string | null {
@@ -1164,7 +1406,20 @@ function auditMcpConfig(
       (transportFlag !== null && HTTP_TRANSPORT_VALUE_REGEX.test(transportFlag.value));
     const envHost = findEnvEntry(cfg, ENV_HOST_KEY_REGEX);
     const explicitHost = hostFlag?.value ?? envHost?.value ?? null;
-    let handledExposure = false;
+    const pulumiInfo = inspectPulumiMcpServer(command, args);
+    const pulumiHttp = pulumiInfo.isPulumiMcp
+      ? inspectPulumiHttpTransport(
+          args,
+          cfg,
+          pulumiInfo.matchArgIndex,
+          hostFlag,
+          portFlag,
+          transportFlag,
+          hasHttpTransport,
+          envHost
+        )
+      : null;
+    let handledExposure = Boolean(pulumiInfo.isPulumiMcp && pulumiHttp?.startsHttpMode);
 
     if (cvePkg) {
       const isAlwaysHttpPkg = /(?:^|[/\\])mcp-http-server(?:@.+|[/\\]|$)/i.test(cvePkg);
@@ -1327,6 +1582,88 @@ function auditMcpConfig(
           column: loc.col,
           endLine: loc.line,
           endColumn: loc.col + jupyterConnectCap.needle.length,
+        });
+      }
+    }
+
+    // MCP013: @pulumi/mcp-server CVE-2026-82515 (CWE-94, >= 0.1.6 < 0.3.0),
+    // CVE-2026-82516 (CWE-88, < 0.3.0), HTTP/SSE exposure, and deprecated npm package.
+    if (pulumiInfo.isPulumiMcp && pulumiHttp) {
+      const pinned = pulumiInfo.pinnedSemver;
+      const isBelowFixed = pinned !== null && compareSemver(pinned, PULUMI_MCP_FIXED) < 0;
+      const isInRceRange =
+        isBelowFixed && compareSemver(pinned, PULUMI_MCP_RCE_MIN) >= 0;
+
+      if (isBelowFixed && pinned && pulumiInfo.pinnedToken) {
+        // Part A (error): explicitly pinned vulnerable version (< 0.3.0)
+        const needle = pulumiInfo.pinnedToken;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
+        const httpClause = pulumiHttp.startsHttpMode
+          ? ` and starts HTTP/SSE transport (${pulumiHttp.transportLabel}), which binds all interfaces (0.0.0.0) without authentication in < 0.3.0`
+          : '';
+        const message = isInRceRange
+          ? `MCP server "${serverName}" pins vulnerable @pulumi/mcp-server version "${pinned.normalized}" (affected: >= 0.1.6, < 0.3.0 for CVE-2026-82515 / GHSA-3g65-p4gg-326m, CWE-94, CVSS 9.8 unauthenticated HTTP RCE; < 0.3.0 for CVE-2026-82516 / GHSA-fxcf-mmj9-m9rg, CWE-88, CVSS 6.5 argument injection)${httpClause}. Upgrade to >= 0.3.0 or migrate to the hosted Pulumi MCP server (${PULUMI_HOSTED_DOCS_URL}) because @pulumi/mcp-server is deprecated on npm.`
+          : `MCP server "${serverName}" pins vulnerable @pulumi/mcp-server version "${pinned.normalized}" (affected: < 0.3.0 for CVE-2026-82516 / GHSA-fxcf-mmj9-m9rg, CWE-88, CVSS 6.5 argument injection in registry tools)${httpClause}. Upgrade to >= 0.3.0 or migrate to the hosted Pulumi MCP server (${PULUMI_HOSTED_DOCS_URL}) because @pulumi/mcp-server is deprecated on npm.`;
+
+        addFinding(findings, {
+          ruleId: 'MCP013',
+          severity: 'error',
+          category: 'mcp-permissions',
+          message,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + needle.length,
+        });
+      } else if (!pinned && pulumiHttp.startsHttpMode) {
+        // Part B (error): unpinned @pulumi/mcp-server invoking HTTP/SSE network transport
+        const needle = pulumiHttp.needle ?? pulumiInfo.matchToken ?? command;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
+        const hostNote = pulumiHttp.wildcardHost
+          ? ` with wildcard bind "${pulumiHttp.wildcardHost}"`
+          : '';
+        addFinding(findings, {
+          ruleId: 'MCP013',
+          severity: 'error',
+          category: 'mcp-permissions',
+          message: `MCP server "${serverName}" runs unpinned/deprecated @pulumi/mcp-server over HTTP/SSE transport (${pulumiHttp.transportLabel})${hostNote}, risking unauthenticated network RCE (CVE-2026-82515 / GHSA-3g65-p4gg-326m, CWE-94) if resolved < 0.3.0 or exposed via MCP_HTTP_HOST. Use stdio transport on >= 0.3.0 or migrate to the hosted Pulumi MCP server (${PULUMI_HOSTED_DOCS_URL}).`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + needle.length,
+        });
+      } else if (pinned && pulumiHttp.startsHttpMode && pulumiHttp.wildcardHost) {
+        // Part B (error): >= 0.3.0 explicitly overriding loopback default to wildcard 0.0.0.0 / ::
+        const needle = pulumiHttp.wildcardNeedle ?? pulumiHttp.needle ?? pulumiInfo.matchToken ?? command;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
+        addFinding(findings, {
+          ruleId: 'MCP013',
+          severity: 'error',
+          category: 'mcp-permissions',
+          message: `MCP server "${serverName}" runs deprecated @pulumi/mcp-server "${pinned.normalized}" in HTTP/SSE mode bound to wildcard interface "${pulumiHttp.wildcardHost}" (overriding the 0.3.0 loopback default 127.0.0.1). Restrict MCP_HTTP_HOST to 127.0.0.1, switch to stdio, or migrate to the hosted Pulumi MCP server (${PULUMI_HOSTED_DOCS_URL}).`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + needle.length,
+        });
+      } else {
+        // Part B (warning): >= 0.3.0 (patched) or unpinned stdio — npm package is deprecated
+        const needle = pulumiInfo.pinnedToken ?? pulumiInfo.matchToken ?? command;
+        const loc = findLineForSubstring(lines, needle, serverLoc.line);
+        const versionNote = pinned ? ` (pinned "${pinned.normalized}", fixes CVE-2026-82515/CVE-2026-82516)` : '';
+        addFinding(findings, {
+          ruleId: 'MCP013',
+          severity: 'warning',
+          category: 'mcp-supply-chain',
+          message: `MCP server "${serverName}" invokes local @pulumi/mcp-server${versionNote}, which is deprecated on npm and replaced by the hosted Pulumi MCP server (${PULUMI_HOSTED_DOCS_URL}).`,
+          filePath,
+          line: loc.line,
+          column: loc.col,
+          endLine: loc.line,
+          endColumn: loc.col + needle.length,
         });
       }
     }

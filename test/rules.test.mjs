@@ -514,3 +514,191 @@ test('MCP012 (Part A + Part B combined) & SARIF 2.1.0 metadata (CWE-862, CVE-202
   const mcp12Results = sarif.runs[0].results.filter((r) => r.ruleId === 'MCP012');
   assert.equal(mcp12Results.length, 9);
 });
+
+test('MCP013 (Part A): detects pinned vulnerable @pulumi/mcp-server (< 0.3.0) with exact CVE-2026-82515 / CVE-2026-82516 ranges and zero false positives', () => {
+  const cfg = JSON.stringify(
+    {
+      mcpServers: {
+        preRceArgInjOnly: { command: 'npx', args: ['-y', '@pulumi/mcp-server@0.1.5', 'stdio'] },
+        preReleaseRceMin: { command: 'npx', args: ['-y', '@pulumi/mcp-server@0.1.6-rc.1', 'stdio'] },
+        rceMinBoundary: { command: 'npx', args: ['-y', '@pulumi/mcp-server@0.1.6', 'stdio'] },
+        rceMultiDigitPatch: { command: 'bunx', args: ['@pulumi/mcp-server@0.1.12', 'stdio'] },
+        rcePnpmDlx: { command: 'pnpm', args: ['dlx', '@pulumi/mcp-server@0.2.0', 'stdio'] },
+        rceDockerImage: { command: 'docker', args: ['run', '-i', '--rm', 'docker.io/mcp/pulumi:0.2.0', 'stdio'] },
+        rcePreReleaseFixed: { command: 'npx', args: ['-y', '@pulumi/mcp-server@0.3.0-rc.1', 'stdio'] },
+        fixedExact: { command: 'npx', args: ['-y', '@pulumi/mcp-server@0.3.0', 'stdio'] },
+        fixedNewer: { command: 'npx', args: ['-y', '@pulumi/mcp-server@0.4.0', 'stdio'] },
+        unpinnedLatestStdio: { command: 'npx', args: ['-y', '@pulumi/mcp-server@latest', 'stdio'] },
+        unpinnedBareStdio: { command: 'npx', args: ['-y', '@pulumi/mcp-server', 'stdio'] },
+        hostedPulumiSafe: {
+          url: 'https://mcp.ai.pulumi.com/mcp',
+          headers: { Authorization: 'Bearer ${env:PULUMI_ACCESS_TOKEN}' },
+        },
+        otherPulumiPkgSafe: { command: 'npx', args: ['-y', '@pulumi/pulumi@3.0.0'] },
+      },
+    },
+    null,
+    2
+  );
+
+  const res = core.auditDocument('/repo/mcp.json', cfg);
+  const mcp13ByServer = (name) => res.findings.filter((f) => f.ruleId === 'MCP013' && f.message.includes(`"${name}"`));
+
+  // >= 0.1.6, < 0.3.0 -> error citing both CVE-2026-82515 (CWE-94) and CVE-2026-82516 (CWE-88)
+  for (const name of ['rceMinBoundary', 'rceMultiDigitPatch', 'rcePnpmDlx', 'rceDockerImage', 'rcePreReleaseFixed']) {
+    const found = mcp13ByServer(name);
+    assert.equal(found.length, 1, `Expected 1 MCP013 for ${name}, got ${JSON.stringify(found)}`);
+    assert.equal(found[0].severity, 'error');
+    assert.match(found[0].message, /CVE-2026-82515/);
+    assert.match(found[0].message, /GHSA-3g65-p4gg-326m/);
+    assert.match(found[0].message, /CWE-94/);
+    assert.match(found[0].message, /CVE-2026-82516/);
+    assert.match(found[0].message, /GHSA-fxcf-mmj9-m9rg/);
+    assert.match(found[0].message, /CWE-88/);
+    assert.match(found[0].message, /0\.3\.0/);
+  }
+
+  // < 0.1.6 -> error citing CVE-2026-82516 (CWE-88, < 0.3.0) ONLY, without claiming CVE-2026-82515
+  for (const name of ['preRceArgInjOnly', 'preReleaseRceMin']) {
+    const found = mcp13ByServer(name);
+    assert.equal(found.length, 1, `Expected 1 MCP013 for ${name}, got ${JSON.stringify(found)}`);
+    assert.equal(found[0].severity, 'error');
+    assert.match(found[0].message, /CVE-2026-82516/);
+    assert.match(found[0].message, /GHSA-fxcf-mmj9-m9rg/);
+    assert.match(found[0].message, /CWE-88/);
+    assert.doesNotMatch(found[0].message, /CVE-2026-82515/);
+  }
+
+  // >= 0.3.0 and unpinned stdio -> deprecation warning ONLY (never vulnerable-version error)
+  for (const name of ['fixedExact', 'fixedNewer', 'unpinnedLatestStdio', 'unpinnedBareStdio']) {
+    const found = mcp13ByServer(name);
+    assert.equal(found.length, 1, `Expected 1 MCP013 deprecation warning for ${name}, got ${JSON.stringify(found)}`);
+    assert.equal(found[0].severity, 'warning');
+    assert.match(found[0].message, /deprecated on npm/i);
+    assert.match(found[0].message, /pulumi\.com\/docs\/ai\/guides\/set-up-mcp-server/);
+  }
+
+  // Unpinned npx still triggers MCP003
+  assert.ok(res.findings.some((f) => f.ruleId === 'MCP003' && f.message.includes('"unpinnedLatestStdio"')));
+  assert.ok(res.findings.some((f) => f.ruleId === 'MCP003' && f.message.includes('"unpinnedBareStdio"')));
+
+  // Hosted Pulumi MCP URL and unrelated Pulumi package -> 0 MCP013 findings
+  assert.deepEqual(mcp13ByServer('hostedPulumiSafe'), []);
+  assert.deepEqual(mcp13ByServer('otherPulumiPkgSafe'), []);
+});
+
+test('MCP013 (Part B): detects @pulumi/mcp-server HTTP/SSE transport & wildcard MCP_HTTP_HOST without duplicate MCP010/MCP011', () => {
+  const cfg = JSON.stringify(
+    {
+      mcpServers: {
+        vulnHttp020: {
+          command: 'npx',
+          args: ['-y', '@pulumi/mcp-server@0.2.0', 'http', '--port', '3000'],
+        },
+        vulnSse016: {
+          command: 'npx',
+          args: ['-y', '@pulumi/mcp-server@0.1.6', 'sse'],
+        },
+        unpinnedHttp: {
+          command: 'npx',
+          args: ['-y', '@pulumi/mcp-server@latest', 'http'],
+        },
+        nodeLocalHttp: {
+          command: 'node',
+          args: ['./node_modules/@pulumi/mcp-server/dist/index.js', 'http', '--port', '3000'],
+        },
+        fixedWildcardEnv: {
+          command: 'npx',
+          args: ['-y', '@pulumi/mcp-server@0.3.0', 'http'],
+          env: { MCP_HTTP_HOST: '0.0.0.0' },
+        },
+        fixedWildcardDocker: {
+          command: 'docker',
+          args: ['run', '--rm', '-e', 'MCP_HTTP_HOST=::', 'pulumi/mcp-server:0.3.0', 'http'],
+        },
+        fixedLoopbackHttp: {
+          command: 'npx',
+          args: ['-y', '@pulumi/mcp-server@0.3.0', 'http', '--port', '3000'],
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const res = core.auditDocument('/repo/.cursor/mcp.json', cfg);
+  const byServer = (name) => res.findings.filter((f) => f.message.includes(`"${name}"`));
+
+  // Vulnerable HTTP/SSE -> single MCP013:error (no duplicate MCP010/MCP011)
+  assert.equal(byServer('vulnHttp020').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.match(byServer('vulnHttp020')[0].message, /CVE-2026-82515/);
+  assert.match(byServer('vulnHttp020')[0].message, /HTTP\/SSE/);
+
+  assert.equal(byServer('vulnSse016').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.match(byServer('vulnSse016')[0].message, /"sse" subcommand/);
+
+  // Unpinned HTTP -> MCP003:warning + MCP013:error (no duplicate MCP010/MCP011)
+  assert.equal(byServer('unpinnedHttp').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP003:warning,MCP013:error');
+  assert.equal(byServer('nodeLocalHttp').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+
+  // 0.3.0 overriding loopback default to 0.0.0.0 / :: -> MCP013:error
+  assert.equal(byServer('fixedWildcardEnv').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.match(byServer('fixedWildcardEnv')[0].message, /0\.0\.0\.0/);
+  assert.equal(byServer('fixedWildcardDocker').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.match(byServer('fixedWildcardDocker')[0].message, /::/);
+
+  // 0.3.0 default loopback HTTP (auto bearer auth in 0.3.0) -> MCP013:warning only (deprecation)
+  assert.equal(byServer('fixedLoopbackHttp').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:warning');
+});
+
+test('MCP013 fixture & SARIF 2.1.0 metadata (CWE-94, CWE-88, CVE-2026-82515, CVE-2026-82516, GHSA)', () => {
+  const fixturePath = path.resolve('test/fixtures/cve-2026-82515.mcp.json');
+  const raw = fs.readFileSync(fixturePath, 'utf8');
+  const fileRes = core.auditDocument('/repo/claude_desktop_config.json', raw);
+  const byServer = (name) => fileRes.findings.filter((f) => f.message.includes(`"${name}"`));
+
+  assert.equal(byServer('pulumi-vuln-min-rce').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-vuln-http-020').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-vuln-sse-bunx').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-vuln-pnpm-dlx').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-vuln-docker').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-vuln-pre-016-arginj').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-vuln-prerelease-030').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-unpinned-http-error').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP003:warning,MCP013:error');
+  assert.equal(byServer('pulumi-node-local-http-error').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-fixed-wildcard-error').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:error');
+  assert.equal(byServer('pulumi-fixed-stdio-warn').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:warning');
+  assert.equal(byServer('pulumi-fixed-http-loopback-warn').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP013:warning');
+  assert.equal(byServer('pulumi-unpinned-stdio-warn').map((f) => `${f.ruleId}:${f.severity}`).join(','), 'MCP003:warning,MCP013:warning');
+  assert.deepEqual(byServer('pulumi-hosted-remote-safe'), []);
+  assert.deepEqual(byServer('non-pulumi-server-safe'), []);
+
+  // Verify SARIF 2.1.0 rule descriptor & results for MCP013
+  const sarif = JSON.parse(
+    core.generateSarifReport({
+      scannedAt: '2026-12-30T08:45:00.000Z',
+      rootDir: '/repo',
+      files: [fileRes],
+      workspaceFindings: [],
+      summary: { filesScanned: 1, errors: 10, warnings: 5, infos: 0, totalTokens: 0 },
+    })
+  );
+  assert.equal(sarif.version, '2.1.0');
+  const mcp13Rule = sarif.runs[0].tool.driver.rules.find((r) => r.id === 'MCP013');
+  assert.ok(mcp13Rule, 'Expected MCP013 rule in SARIF driver.rules');
+  assert.equal(mcp13Rule.name, 'PulumiMcpServerVulnerableOrDeprecated');
+  assert.ok(mcp13Rule.properties.cwe.includes('CWE-94'));
+  assert.ok(mcp13Rule.properties.cwe.includes('CWE-88'));
+  assert.ok(mcp13Rule.properties.tags.includes('external/cwe/cwe-94'));
+  assert.ok(mcp13Rule.properties.tags.includes('external/cwe/cwe-88'));
+  assert.ok(mcp13Rule.properties.tags.includes('CVE-2026-82515'));
+  assert.ok(mcp13Rule.properties.tags.includes('CVE-2026-82516'));
+  assert.ok(mcp13Rule.properties.tags.includes('GHSA-3g65-p4gg-326m'));
+  assert.ok(mcp13Rule.properties.tags.includes('GHSA-fxcf-mmj9-m9rg'));
+  assert.ok(mcp13Rule.properties.references.some((u) => u.includes('GHSA-3g65-p4gg-326m')));
+  assert.ok(mcp13Rule.properties.references.some((u) => u.includes('GHSA-fxcf-mmj9-m9rg')));
+  assert.ok(mcp13Rule.properties.references.some((u) => u.includes('CVE-2026-82515')));
+  assert.ok(mcp13Rule.properties.references.some((u) => u.includes('CVE-2026-82516')));
+  const mcp13Results = sarif.runs[0].results.filter((r) => r.ruleId === 'MCP013');
+  assert.equal(mcp13Results.length, 13);
+});

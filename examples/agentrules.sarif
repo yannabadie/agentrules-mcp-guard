@@ -6,7 +6,7 @@
       "tool": {
         "driver": {
           "name": "AgentRules & MCP Guard",
-          "version": "1.0.4",
+          "version": "1.0.5",
           "informationUri": "https://github.com/yannabadie/agentrules-mcp-guard",
           "rules": [
             {
